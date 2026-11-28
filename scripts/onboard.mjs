@@ -293,10 +293,16 @@ export function plan(root, opts = {}) {
     } });
   }
   if (!d.hasOpenspec) {
-    actions.push({ path: "package.json", why: `dev dependency ${OPENSPEC} (npm install)`, install: true, write: () => {
+    const action = { path: "package.json", why: `dev dependency ${OPENSPEC} (npm install)`, install: true };
+    action.write = () => {
       if (opts.install === false) return;
-      execFileSync("npm", ["install", "-D", "--save-exact", OPENSPEC, "--no-audit", "--no-fund"], { cwd: root, stdio: "inherit", shell: process.platform === "win32" });
-    } });
+      try {
+        execFileSync("npm", ["install", "-D", "--save-exact", OPENSPEC, "--no-audit", "--no-fund"], { cwd: root, stdio: "inherit", shell: process.platform === "win32" });
+      } catch {
+        Object.assign(action, { manual: true, why: `npm install failed; fix the app's dependencies, then run npm install -D --save-exact ${OPENSPEC}` });
+      }
+    };
+    actions.push(action);
   }
 
   const claude = join(root, "CLAUDE.md");
