@@ -1,5 +1,32 @@
 # Adopting the factory in an app
 
+## Quickstart (about 15 minutes)
+
+Needs: an npm project on GitHub with `main` as its default branch, Node 22, git and the `gh` CLI signed in as a repo admin. Run everything from the app's root.
+
+```bash
+git switch -c chore/adopt-ai-factory
+npx -y github:nhanquy-tran/ai-factory#v1 init          # writes every file below; never overwrites one
+# review .factory/config.yml (commands, packs, web_root, risk.sensitive), then:
+git add -A && git commit -m "chore(factory): adopt nhanquy-tran/ai-factory v1" && git push -u origin HEAD
+npx -y github:nhanquy-tran/ai-factory#v1 setup-repo    # labels, and lets Actions open pull requests
+gh secret set DEEPSEEK_API_KEY                         # builds
+gh secret set CLAUDE_API_KEY                           # reviews and the architect
+npx -y github:nhanquy-tran/ai-factory#v1 doctor        # must end with "Ready for the factory."
+```
+
+Open the PR, let CI pass (the `factory` job is the spec gate and pack CI), merge it. Then:
+
+1. **Pilot build.** Open a small issue, write its spec on the desktop (`npm run factory:core` once, then the `spec-writer` agent or the `openspec-propose` skill) on a `spec/<issue>` branch, commit it as `spec: <title> (#<issue>)`, merge the spec PR (the issue gets `ready`), then run `gh workflow run factory-build.yml -f issue=<issue>`. Gate the PR it opens.
+2. **Turn on the scheduler** once the pilot passed: `scheduler: { enabled: true }` in `.factory/config.yml`.
+3. **Add the app to the control pane and the factory's CI**: one line in `dashboard/projects.json` of this repo. The factory's CI then runs `doctor --local` on the app for every factory change.
+
+Public repo without a `FACTORY_TOKEN` (a PAT with repo and workflow scopes): GitHub holds the PR's own `pull_request` CI for your approval, because the workflow token opened it. The build dispatches CI on its branch anyway, and `factory/review` reports on the PR, so you can gate without approving; a `FACTORY_TOKEN` removes the wait.
+
+`init` options: `--full` (full mode and its agents), `--feature watchdog,evidence,docs_job,architecture_check,spec_in_actions,claude_fixer`, `--ref v1.2.0` (pin a release), `--dry-run`, `--no-install` (skip `npm install -D @fission-ai/openspec`). What it detects: the app name, the packs (`next` or `supabase/` → `nextjs-supabase`, `wxt` → `extension-wxt`), the check/build/typecheck commands from `package.json` scripts, ESLint, the web root (`apps/web/src`, `src` or `.`) and the migrations folder. It patches an existing `ci.yml` (dispatch trigger, `pull-requests: read`, factory job) and prints a TODO when it cannot do that safely.
+
+## Reference: what init writes, and why
+
 1. **Config.** Add `.factory/config.yml` (all keys optional; defaults in `scripts/config.mjs`):
 
 ```yaml
@@ -15,6 +42,7 @@ commands:
   prepare: ""                    # run after an install without scripts (evidence), e.g. wxt prepare
 paths:
   migrations: supabase/migrations
+  web_root: apps/web/src         # folder holding app/ (Next.js); the wiring check and spec lint read it
   protected: [docs/, .github/, .factory/, .env]
   append_only: [packages/shared/src/i18n.ts]
   sources: [apps, packages, supabase/functions]   # what the architecture check counts

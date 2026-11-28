@@ -124,6 +124,18 @@ ${requirement("Limits are stored per child")}`);
     expect(lintChange({ root, change: "a" }).problems).toEqual(["too large for one build: 3 pages (limit 2); split the issue"]);
   });
 
+  it("finds UI under the app's own web root (FC_WEB_ROOT)", () => {
+    put("openspec/changes/a/proposal.md", `${proposal("daily-limits")}\n- \`src/app/settings/\` gets a section\n`);
+    put("openspec/changes/a/specs/daily-limits/spec.md", `## MODIFIED Requirements\n\n${requirement("Limits are stored per child")}`);
+    expect(lintChange({ root, change: "a" }).problems).toEqual([]);
+    process.env.FC_WEB_ROOT = "src/";
+    try {
+      expect(lintChange({ root, change: "a" }).problems).toEqual(["design.md lacks `## Wiring` (Forms: Navigation:)"]);
+    } finally {
+      delete process.env.FC_WEB_ROOT;
+    }
+  });
+
   it("requires a Wiring section with Forms and Navigation for a change with UI", () => {
     put("openspec/changes/a/proposal.md", `${proposal("daily-limits")}\n- \`apps/web/src/components/limit-form.tsx\`\n`);
     put("openspec/changes/a/specs/daily-limits/spec.md", `## MODIFIED Requirements\n\n${requirement("Limits are stored per child")}`);

@@ -13,6 +13,7 @@ export const DEFAULTS = {
   commands: { check: "npm run check:ci", build: "npm run build", typecheck: "npm run typecheck", lint_fix: "", prepare: "" },
   paths: {
     migrations: "supabase/migrations",
+    web_root: "apps/web/src",
     protected: ["docs/", ".github/", ".factory/", ".env"],
     append_only: [],
     sources: ["apps", "packages", "supabase/functions"],
@@ -74,6 +75,7 @@ export function envLines(config, repoName = "") {
     FC_PREPARE: c.commands.prepare,
     FC_TYPECHECK: c.commands.typecheck,
     FC_MIGRATIONS: c.paths.migrations,
+    FC_WEB_ROOT: c.paths.web_root,
     FC_PROTECTED: list(c.paths.protected),
     FC_APPEND_ONLY: list(c.paths.append_only),
     FC_SOURCES: list(c.paths.sources),

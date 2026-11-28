@@ -56,6 +56,7 @@ describe("envLines", () => {
     expect(env.FC_SCHEDULER).toBe("off");
     expect(env.FC_CHECK).toBe("npm run check:ci");
     expect(env.FC_MIGRATIONS).toBe("supabase/migrations");
+    expect(env.FC_WEB_ROOT).toBe("apps/web/src");
     expect(env.FC_PREPARE).toBe("");
     expect(env.FC_SOURCES).toBe("apps,packages,supabase/functions");
   });

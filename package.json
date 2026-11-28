@@ -5,9 +5,16 @@
   "description": "The AI factory: reusable GitHub workflows, gates and agent prompts that build apps from OpenSpec changes.",
   "scripts": {
     "test": "vitest run",
-    "check": "vitest run"
+    "check": "vitest run",
+    "ai-factory": "node bin/ai-factory.mjs"
   },
   "devDependencies": {
     "vitest": "^5"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  },
+  "bin": {
+    "ai-factory": "bin/ai-factory.mjs"
   }
 }

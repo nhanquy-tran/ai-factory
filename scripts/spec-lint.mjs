@@ -1,7 +1,7 @@
 // Spec checks the gate used to make by hand (factory audit v5, R2). Used by factory-eval.mjs spec.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { escapeRe, migrationsPath } from "./app-env.mjs";
+import { escapeRe, migrationsPath, webRoot } from "./app-env.mjs";
 
 const key = (name) => name.trim().toLowerCase();
 const dirs = (path) => (existsSync(path) ? readdirSync(path, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
@@ -75,7 +75,7 @@ export const SECTION_LINES = {
   Wiring: ["Forms:", "Navigation:"],
   Access: ["Read:", "Write:", "Filter:", "Volume:", "Access columns:"],
 };
-const hasUi = (plan) => /\.tsx\b|apps\/web\/src\/app\//.test(plan);
+const hasUi = (plan) => new RegExp(`\\.tsx\\b|${escapeRe(webRoot())}/app/`).test(plan);
 const hasData = (plan) => new RegExp(`${escapeRe(migrationsPath())}|lib\\/data\\/|\\bRLS\\b|\\.from\\(|\\.rpc\\(`).test(plan);
 
 function sectionProblems(design, section) {

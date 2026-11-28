@@ -1,0 +1,12 @@
+{
+  "name": "pocket-planner",
+  "private": true,
+  "description": "Plans a family's weekly budget",
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "check": "npm run typecheck && npm test",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "npm run build --workspace web"
+  }
+}
