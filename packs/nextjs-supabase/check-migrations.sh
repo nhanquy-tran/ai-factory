@@ -4,13 +4,15 @@
 # already on main is changed, renamed or deleted (applied migrations are immutable).
 set -euo pipefail
 MIG="${FC_MIGRATIONS:-supabase/migrations}"
-git fetch -q origin main
-TOUCHED=$(git diff --name-status --diff-filter=DMR origin/main...HEAD -- "$MIG/")
+# The PR base (main for factory PRs); a push or dispatched run compares with main.
+BASE="${GITHUB_BASE_REF:-main}"
+git fetch -q origin "$BASE"
+TOUCHED=$(git diff --name-status --diff-filter=DMR "origin/$BASE"...HEAD -- "$MIG/")
 [ -n "$TOUCHED" ] && { echo "::error::Applied migrations must not change. Add a new migration instead:"; echo "$TOUCHED"; exit 1; }
 DUP=$(ls "$MIG/" | cut -d_ -f1 | sort | uniq -d)
 [ -n "$DUP" ] && { echo "::error::Duplicate migration version(s): $DUP"; exit 1; }
-LATEST_MAIN=$(git ls-tree --name-only origin/main "$MIG/" | xargs -n1 basename | cut -d_ -f1 | sort | tail -1)
-NEW=$(git diff --name-only --diff-filter=A origin/main...HEAD -- "$MIG/" | xargs -r -n1 basename | cut -d_ -f1)
+LATEST_MAIN=$(git ls-tree --name-only "origin/$BASE" "$MIG/" | xargs -n1 basename | cut -d_ -f1 | sort | tail -1)
+NEW=$(git diff --name-only --diff-filter=A "origin/$BASE"...HEAD -- "$MIG/" | xargs -r -n1 basename | cut -d_ -f1)
 for v in $NEW; do
   if [ "$v" \< "$LATEST_MAIN" ] || [ "$v" = "$LATEST_MAIN" ]; then
     echo "::error::Migration $v is not newer than the latest on main ($LATEST_MAIN). Rename it with: date -u +%Y%m%d%H%M%S"; exit 1
@@ -18,7 +20,7 @@ for v in $NEW; do
 done
 # Irreversible writes wait for the owner: a new migration that drops, truncates, deletes, retypes or renames
 # needs the PR label migration-approved (labels are read now, so a re-run after labelling passes).
-NEW_FILES=$(git diff --name-only --diff-filter=A origin/main...HEAD -- "$MIG/")
+NEW_FILES=$(git diff --name-only --diff-filter=A "origin/$BASE"...HEAD -- "$MIG/")
 if [ -n "$NEW_FILES" ]; then
   FOUND=$(node "$(dirname "$0")/destructive-sql.mjs" $NEW_FILES)
   if [ -n "$FOUND" ]; then
