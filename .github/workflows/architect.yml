@@ -71,7 +71,7 @@ jobs:
           HAS_CLAUDE: ${{ secrets.CLAUDE_API_KEY != '' && vars.FACTORY_REVIEW_PROVIDER != 'deepseek' }}
           VAR_MODEL: ${{ vars.FACTORY_REVIEW_MODEL }}
         run: |
-          if [ "$HAS_CLAUDE" = "true" ]; then
+          if [ "$HAS_CLAUDE" = "true" ] && [ "$FC_REVIEW_PROVIDER" != "deepseek" ]; then
             { echo "PROVIDER=anthropic"; echo "MODEL=${VAR_MODEL:-$FC_REVIEW_MODEL}"; } >> "$GITHUB_ENV"
           else
             {

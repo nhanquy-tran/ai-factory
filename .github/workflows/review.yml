@@ -55,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_RISK: ${{ inputs.risk }}
         run: |
-          if [ "$HAS_CLAUDE" = "true" ]; then
+          if [ "$HAS_CLAUDE" = "true" ] && [ "$FC_REVIEW_PROVIDER" != "deepseek" ]; then
             echo "PROVIDER=anthropic" >> "$GITHUB_ENV"; echo "MODEL=${VAR_MODEL:-$FC_REVIEW_MODEL}" >> "$GITHUB_ENV"
           else
             {
