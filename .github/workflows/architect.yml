@@ -1,0 +1,102 @@
+name: architect
+
+# Reusable risk-tiered design review on spec PRs. The risk tier (risk-tier.mjs) is deterministic: a
+# migration, stored data, a sensitive capability (risk.sensitive in the app config), 3+ capabilities, a new
+# dependency or a privacy/security label make a change risky. Risky specs get the architect agent (Claude)
+# before the gate merges them, and the issue gets `risk-high` so its build gets the second review stage.
+# Normal specs cost nothing here. The caller runs this only for `spec/*` PRs opened by the owner.
+
+on:
+  workflow_call:
+    inputs:
+      pr: { type: string, required: true }
+      head_ref: { type: string, required: true }
+      base_sha: { type: string, required: true }
+      factory_ref: { type: string, default: v1 }
+    secrets:
+      CLAUDE_API_KEY: { required: false }
+
+jobs:
+  architect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ inputs.pr }}
+      HEAD_REF: ${{ inputs.head_ref }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Check out the PR
+        run: gh pr checkout "$PR"
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+          echo "FACTORY_CONFIG_JSON=$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Risk tier
+        id: risk
+        env:
+          BASE: ${{ inputs.base_sha }}
+        run: |
+          ISSUE="${HEAD_REF#spec/}"
+          echo "issue=$ISSUE" >> "$GITHUB_OUTPUT"
+          echo "files=$(node .factory/core/scripts/config.mjs role-files "$FACTORY_CONFIG_JSON" architect)" >> "$GITHUB_OUTPUT"
+          LABELS=$(gh issue view "$ISSUE" --repo "$GITHUB_REPOSITORY" --json labels -q '[.labels[].name] | join(",")' 2>/dev/null || true)
+          CHANGES=$(git diff --name-only "$BASE"...HEAD -- openspec/changes | grep -v '^openspec/changes/archive/' | cut -d/ -f3 | sort -u)
+          RISK=normal; WHY=""
+          for c in $CHANGES; do
+            [ -d "openspec/changes/$c" ] || continue
+            R=$(node --input-type=module -e 'import { riskOf } from "./.factory/core/scripts/risk-tier.mjs"; const r = riskOf({ change: process.argv[1], labels: process.argv[2].split(",") }); console.log(r.risky ? r.reasons.join("; ") : "");' "$c" "$LABELS")
+            if [ -n "$R" ]; then RISK=high; WHY="${WHY:+$WHY; }$c: $R"; fi
+          done
+          echo "risk=$RISK" >> "$GITHUB_OUTPUT"
+          echo "why=$WHY" >> "$GITHUB_OUTPUT"
+          echo "Risk tier: $RISK ${WHY:+($WHY)}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RISK" = "high" ]; then
+            gh label create risk-high --repo "$GITHUB_REPOSITORY" --color B60205 --description "Risk tier high: architect review on the spec, two review stages on the build" > /dev/null 2>&1 || true
+            gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label risk-high
+            gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-label risk-high || true
+          fi
+
+      - name: Architect agent
+        id: architect
+        if: steps.risk.outputs.risk == 'high'
+        timeout-minutes: 15
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.CLAUDE_API_KEY }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.risk.outputs.files }}.
+            Repository: ${{ github.repository }}. Spec PR: ${{ env.PR }}. Issue: #${{ steps.risk.outputs.issue }}.
+            Risk reasons: ${{ steps.risk.outputs.why }}
+          claude_args: |
+            --model ${{ vars.FACTORY_REVIEW_MODEL || env.FC_REVIEW_MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(ls:*),Bash(find:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+
+      - name: Architect verdict
+        if: always() && steps.architect.outcome != 'skipped'
+        continue-on-error: true
+        run: |
+          V=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" --jq '[.[] | select(.body | test("factory-architect"))] | last | .body // ""' | grep -o '"verdict":"[a-z-]*"' | tail -1 | cut -d'"' -f4)
+          gh label create architect-changes-needed --repo "$GITHUB_REPOSITORY" --color D93F0B --description "Architect asked for design changes before the spec is merged" > /dev/null 2>&1 || true
+          if [ "$V" = "changes-needed" ]; then gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label architect-changes-needed
+          else gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label architect-changes-needed > /dev/null 2>&1 || true; fi
+          if [ -z "$V" ]; then gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Architecture review: the architect agent posted no verdict (timeout or error). The spec gate reviews the design itself."; fi
+          echo "Architect verdict: ${V:-none}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Metrics (architect)
+        if: always() && steps.architect.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.architect.outputs.execution_file }}
+          MODEL: ${{ vars.FACTORY_REVIEW_MODEL || env.FC_REVIEW_MODEL }}
+        run: bash .factory/core/scripts/post-metrics.sh architect "$PR" "$EXEC_FILE" "$MODEL" anthropic

@@ -1,0 +1,13 @@
+name: Setup Node and dependencies
+description: >-
+  The contract every app provides at .github/actions/setup (the reusable workflows call it in the app's
+  checkout). This copy keeps actionlint happy and is the template for a new app.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22
+    - shell: bash
+      run: npm ci --no-audit --no-fund

@@ -1,0 +1,415 @@
+name: build
+
+# Reusable build: tests first (test writer), implement (developer), gates, debugger if a gate fails, PR with
+# evidence, then CI and the AI review are dispatched for the PR. Called by the app's factory-build.yml.
+# App values come from .factory/config.yml; repo variables override them (FACTORY_BUILD_PROVIDER,
+# FACTORY_BUILD_MODEL, FACTORY_CLAUDE_MODEL, FACTORY_MIN_BALANCE_USD, FACTORY_MAX_PER_RUN).
+
+on:
+  workflow_call:
+    inputs:
+      issue:
+        description: Issue number (empty = take the ready queue)
+        type: string
+        default: ""
+      factory_ref:
+        description: ai-factory tag or branch, the same as the ref in the caller's `uses:`
+        type: string
+        default: v1
+    secrets:
+      DEEPSEEK_API_KEY: { required: false }
+      CLAUDE_API_KEY: { required: false }
+      FACTORY_TOKEN: { required: false }
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      issues: ${{ steps.pick.outputs.issues }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INPUT_ISSUE: ${{ inputs.issue }}
+      MAX: ${{ vars.FACTORY_MAX_PER_RUN || 3 }}
+    steps:
+      - id: pick
+        run: |
+          if [ -n "$INPUT_ISSUE" ]; then
+            if gh issue view "$INPUT_ISSUE" --repo "$GITHUB_REPOSITORY" --json labels -q '.labels[].name' | grep -qx on-hold; then
+              LIST="[]"; echo "#$INPUT_ISSUE is on hold"
+            else LIST="[$INPUT_ISSUE]"; fi
+          else
+            LIST=$(gh issue list --repo "$GITHUB_REPOSITORY" --label ready --state open --limit 50 \
+              --json number,createdAt,labels | jq -c "map(select(all(.labels[]; .name != \"on-hold\"))) | sort_by(.createdAt) | map(.number) | .[:$MAX]")
+          fi
+          echo "issues=$LIST" >> "$GITHUB_OUTPUT"
+          echo "Selected: $LIST"
+
+  build:
+    needs: select
+    if: needs.select.outputs.issues != '[]' && needs.select.outputs.issues != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        issue: ${{ fromJson(needs.select.outputs.issues) }}
+    env:
+      ISSUE: ${{ matrix.issue }}
+      GH_TOKEN: ${{ secrets.FACTORY_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.FACTORY_TOKEN || github.token }}
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+          echo "FACTORY_CONFIG_JSON=$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+
+      # Claude Code reads ANTHROPIC_BASE_URL; Claude's background (haiku) calls go to deepseek-flash.
+      - name: Model provider and agent prompts
+        id: prompts
+        env:
+          VAR_PROVIDER: ${{ vars.FACTORY_BUILD_PROVIDER }}
+          VAR_BUILD_MODEL: ${{ vars.FACTORY_BUILD_MODEL }}
+          VAR_CLAUDE_MODEL: ${{ vars.FACTORY_CLAUDE_MODEL }}
+        run: |
+          PROVIDER="${VAR_PROVIDER:-$FC_BUILD_PROVIDER}"
+          echo "PROVIDER=$PROVIDER" >> "$GITHUB_ENV"
+          if [ "$PROVIDER" = "deepseek" ]; then
+            BUILD_MODEL="${VAR_BUILD_MODEL:-$FC_BUILD_MODEL}"
+            {
+              echo "ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic"
+              echo "ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-flash"
+              echo "ANTHROPIC_SMALL_FAST_MODEL=deepseek-flash"
+              echo "CLAUDE_CODE_SUBAGENT_MODEL=$BUILD_MODEL"
+              echo "MODEL=$BUILD_MODEL"
+            } >> "$GITHUB_ENV"
+          else
+            echo "MODEL=${VAR_CLAUDE_MODEL:-claude-sonnet-5-5}" >> "$GITHUB_ENV"
+          fi
+          for r in test-writer developer debugger; do
+            echo "${r//-/_}=$(node .factory/core/scripts/config.mjs role-files "$FACTORY_CONFIG_JSON" "$r")" >> "$GITHUB_OUTPUT"
+          done
+          echo "Provider: $PROVIDER · app: $FC_NAME · core: ${{ inputs.factory_ref }}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Real spend control: DeepSeek's balance must stay at or above the floor (config or FACTORY_MIN_BALANCE_USD).
+      - name: "Gate: DeepSeek budget"
+        if: env.PROVIDER == 'deepseek'
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          VAR_FLOOR: ${{ vars.FACTORY_MIN_BALANCE_USD }}
+        run: |
+          FLOOR="${VAR_FLOOR:-$FC_MIN_BALANCE}"
+          if OUT=$(node .factory/core/scripts/budget-check.mjs "$FLOOR"); then
+            echo "Budget: $OUT" >> "$GITHUB_STEP_SUMMARY"
+          else
+            REASON=$(echo "$OUT" | jq -r '.reason // "unknown"' 2>/dev/null || echo "unknown")
+            gh issue comment "$ISSUE" --body "Factory: build not started, DeepSeek budget gate: ${REASON}. Raise \`FACTORY_MIN_BALANCE_USD\` or top up, then remove \`on-hold\` and label \`build-now\`."
+            gh issue edit "$ISSUE" --remove-label build-now --add-label on-hold
+            exit 1
+          fi
+
+      - name: Find the approved change
+        id: change
+        run: |
+          git config user.name "$FC_GIT_NAME"
+          git config user.email "factory@users.noreply.github.com"
+          # The change folder is the one added by the spec commit for this issue ("spec: ... (#N)").
+          CHANGE=$(git log -E --grep "^spec: .*\(#${ISSUE}\)( \(#[0-9]+\))?$" --format= --name-only -- openspec/changes \
+            | grep -oE '^openspec/changes/[^/]+' | grep -v '/archive$' | sed 's#.*/##' | sort | uniq -c | sort -rn | head -1 | awk '{print $2}' || true)
+          if [ -z "$CHANGE" ]; then
+            CHANGE=$(grep -rlE "^(Implements|Issue).*#${ISSUE}([^0-9]|$)" openspec/changes --include=proposal.md | grep -v /archive/ | head -1 | xargs -r dirname | xargs -r basename || true)
+          fi
+          echo "Change for #${ISSUE}: ${CHANGE:-none}"
+          if [ -z "$CHANGE" ]; then
+            gh issue comment "$ISSUE" --body "Factory: no approved OpenSpec change references #${ISSUE}. Write and merge its spec first."
+            gh issue edit "$ISSUE" --remove-label ready --remove-label build-now --add-label needs-human
+            exit 1
+          fi
+          echo "name=$CHANGE" >> "$GITHUB_OUTPUT"
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+          # Risk tier before the archive moves the change folder; a risky build gets two review stages.
+          LABELS=$(gh issue view "$ISSUE" --json labels -q '[.labels[].name] | join(",")')
+          RISK=$(node --input-type=module -e 'import { riskOf } from "./.factory/core/scripts/risk-tier.mjs"; console.log(riskOf({ change: process.argv[1], labels: process.argv[2].split(",") }).risky ? "high" : "normal");' "$CHANGE" "$LABELS")
+          if [[ ",$LABELS," == *",risk-high,"* ]]; then RISK=high; fi
+          echo "risk=$RISK" >> "$GITHUB_OUTPUT"
+          echo "Risk tier: $RISK" >> "$GITHUB_STEP_SUMMARY"
+          git checkout -b "factory/${ISSUE}"
+          gh issue edit "$ISSUE" --remove-label ready --remove-label build-now --add-label in-progress
+
+      - name: Test writer agent
+        id: test_writer
+        timeout-minutes: 15
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ""
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'deepseek' && secrets.DEEPSEEK_API_KEY || secrets.CLAUDE_API_KEY }}
+          allowed_bots: github-actions
+          github_token: ${{ github.token }}
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.test_writer }}. Factory mode: ${{ env.FC_MODE }}.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npm run:*),Bash(npm test:*),Bash(ls:*),Bash(mkdir:*),Bash(git status:*),Bash(git rm:*)"
+            --disallowedTools "Edit(.factory/**),Write(.factory/**)"
+
+      - name: Transcript (test-writer)
+        if: always() && steps.test_writer.outputs.execution_file != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcript-${{ matrix.issue }}-test-writer
+          path: ${{ steps.test_writer.outputs.execution_file }}
+          retention-days: 30
+
+      - name: Metrics (test-writer)
+        if: always()
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.test_writer.outputs.execution_file }}
+        run: bash .factory/core/scripts/post-metrics.sh test-writer "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+
+      - name: Commit tests
+        id: tests
+        run: |
+          git checkout -B "factory/${ISSUE}"
+          git add -A
+          if git diff --cached --quiet; then echo "::error::Test writer produced no tests"; exit 1; fi
+          git commit -m "test: scenarios for ${{ steps.change.outputs.name }} (#${ISSUE})"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git diff --name-only HEAD~1 | grep -E '\.(test|spec)\.tsx?$' > /tmp/test-files.txt || true
+
+      - name: "Eval: tests fail before implementation"
+        id: red
+        continue-on-error: true
+        run: |
+          FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
+          if [ -z "${FILES// }" ]; then R="fail (no unit test files)"
+          elif npx vitest run $FILES > /tmp/red.log 2>&1; then R="fail (tests already pass without the implementation)"
+          elif grep -qE "No test files found|SyntaxError|Transform failed" /tmp/red.log; then R="fail (tests do not run, see the run log)"; cat /tmp/red.log
+          else R="pass (tests fail before implementation)"; fi
+          echo "result=$R" >> "$GITHUB_OUTPUT"
+
+      - name: "Eval: scenario coverage"
+        id: coverage
+        continue-on-error: true
+        run: node .factory/core/scripts/factory-eval.mjs coverage "${{ steps.change.outputs.name }}" $(cat /tmp/test-files.txt) > /tmp/evals.md
+
+      # Belt: Claude Code deny rules. Braces: the "tests not weakened, protected files untouched" gate,
+      # which does not depend on the harness or model honouring the rules.
+      - name: Developer guardrails
+        id: guardrails
+        run: |
+          DENY="Edit(**/*.test.ts),Write(**/*.test.ts),Edit(**/*.test.tsx),Write(**/*.test.tsx),Edit(docs/**),Write(docs/**),Edit(**/.env*),Write(**/.env*),Edit(.github/**),Write(.github/**),Edit(.factory/**),Write(.factory/**)"
+          for f in "$FC_MIGRATIONS"/*.sql; do [ -e "$f" ] && DENY="$DENY,Edit($f),Write($f)"; done
+          echo "deny=$DENY" >> "$GITHUB_OUTPUT"
+
+      - name: Developer agent
+        id: developer
+        timeout-minutes: 25
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ""
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'deepseek' && secrets.DEEPSEEK_API_KEY || secrets.CLAUDE_API_KEY }}
+          allowed_bots: github-actions
+          github_token: ${{ github.token }}
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.developer }}. Factory mode: ${{ env.FC_MODE }}.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
+            If a test looks wrong, STOP and write it under "## Test concerns" in NOTES.md; never work around a test in the code.
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(mkdir -p:*),Bash(npm run:*),Bash(npm test:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npx openspec:*),Bash(npm install:*),Bash(ls:*),Bash(date:*),Bash(git status:*),Bash(git diff:*),Bash(git rm:*),Bash(bash .factory/core/packs:*),Bash(node .factory/core/packs:*)"
+            --disallowedTools "${{ steps.guardrails.outputs.deny }}"
+
+      - name: Transcript (developer)
+        if: always() && steps.developer.outputs.execution_file != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcript-${{ matrix.issue }}-developer
+          path: ${{ steps.developer.outputs.execution_file }}
+          retention-days: 30
+
+      - name: Metrics (developer)
+        if: always()
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.developer.outputs.execution_file }}
+        run: bash .factory/core/scripts/post-metrics.sh developer "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+
+      - name: Lint auto-fix
+        if: always() && steps.tests.outcome == 'success' && env.FC_LINT_FIX != ''
+        continue-on-error: true
+        run: (eval "$FC_LINT_FIX" > /dev/null 2>&1) || true
+
+      - name: "Gate: tests not weakened, protected files untouched"
+        id: guard
+        if: always() && steps.tests.outcome == 'success'
+        run: |
+          git checkout -B "factory/${ISSUE}"
+          git add -A
+          CHANGED=""
+          while read -r f; do
+            [ -z "$f" ] && continue
+            git diff --cached --quiet "${{ steps.tests.outputs.sha }}" -- "$f" || CHANGED="$CHANGED $f"
+          done < /tmp/test-files.txt
+          PROTECTED=$(git diff --cached --name-status "${{ steps.tests.outputs.sha }}" | node .factory/core/scripts/protected-paths.mjs || true)
+          if [ -n "$CHANGED" ] || [ -n "$PROTECTED" ]; then
+            echo "result=fail (changed:${CHANGED}${PROTECTED:+ protected: $(echo $PROTECTED)})" >> "$GITHUB_OUTPUT"
+          else echo "result=pass" >> "$GITHUB_OUTPUT"; fi
+
+      - name: "Gate: check, pack gates and build"
+        id: gate
+        if: always() && steps.tests.outcome == 'success'
+        run: |
+          if (eval "$FC_CHECK") > /tmp/check.log 2>&1 && bash .factory/core/scripts/pack-gates.sh >> /tmp/check.log 2>&1 && (eval "$FC_BUILD") > /tmp/build.log 2>&1; then
+            echo "result=pass" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=fail" >> "$GITHUB_OUTPUT"
+          fi
+          tail -n 40 /tmp/check.log /tmp/build.log > /tmp/gate-tail.txt 2>/dev/null || true
+          node .factory/core/scripts/coverage-table.mjs > /tmp/coverage.md 2>/dev/null || rm -f /tmp/coverage.md
+
+      - name: "Eval: same tests pass after implementation"
+        id: green
+        if: always() && steps.tests.outcome == 'success'
+        run: |
+          FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
+          if [ -z "${FILES// }" ]; then R="fail (no unit test files)"
+          elif npx vitest run $FILES > /tmp/green.log 2>&1; then R="pass"
+          else R="fail (see the run log)"; tail -n 40 /tmp/green.log; fi
+          echo "result=$R" >> "$GITHUB_OUTPUT"
+          # Agents may only read inside the workspace; .factory/tmp/ is git-ignored.
+          mkdir -p .factory/tmp && cp /tmp/gate-tail.txt /tmp/check.log /tmp/green.log .factory/tmp/ 2>/dev/null || true
+
+      - name: Debugger agent
+        id: debugger
+        timeout-minutes: 15
+        if: >-
+          always() && steps.tests.outcome == 'success' && steps.guard.outputs.result == 'pass' &&
+          (steps.green.outputs.result != 'pass' || steps.gate.outputs.result != 'pass')
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ""
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'deepseek' && secrets.DEEPSEEK_API_KEY || secrets.CLAUDE_API_KEY }}
+          allowed_bots: github-actions
+          github_token: ${{ github.token }}
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.debugger }}.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
+            Gate output: .factory/tmp/gate-tail.txt, .factory/tmp/check.log and .factory/tmp/green.log.
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(mkdir -p:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npm run:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git rm:*),Bash(ls:*),Bash(bash .factory/core/packs:*),Bash(node .factory/core/packs:*)"
+            --disallowedTools "Edit(docs/**),Write(docs/**),Edit(.github/**),Write(.github/**),Edit(.factory/core/**),Write(.factory/core/**),Edit(.factory/config.yml),Edit(.factory/overlay/**),Bash(git rm ${{ env.FC_MIGRATIONS }}:*)"
+
+      - name: Transcript (debugger)
+        if: always() && steps.debugger.outputs.execution_file != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcript-${{ matrix.issue }}-debugger
+          path: ${{ steps.debugger.outputs.execution_file }}
+          retention-days: 30
+
+      - name: Metrics (debugger)
+        if: always() && steps.debugger.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.debugger.outputs.execution_file }}
+        run: bash .factory/core/scripts/post-metrics.sh debugger "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+
+      - name: "Gates after debugging"
+        id: regate
+        if: always() && steps.debugger.outcome != 'skipped'
+        run: |
+          git checkout -B "factory/${ISSUE}"
+          if [ -n "$FC_LINT_FIX" ]; then (eval "$FC_LINT_FIX" > /dev/null 2>&1) || true; fi
+          git add -A
+          CHANGED=""
+          while read -r f; do
+            [ -z "$f" ] && continue
+            git diff --cached --quiet "${{ steps.tests.outputs.sha }}" -- "$f" || CHANGED="$CHANGED $f"
+          done < /tmp/test-files.txt
+          PROTECTED=$(git diff --cached --name-status "${{ steps.tests.outputs.sha }}" | node .factory/core/scripts/protected-paths.mjs || true)
+          FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
+          if npx vitest run $FILES > /tmp/green.log 2>&1; then G="pass"; else G="fail (after debugging)"; tail -n 40 /tmp/green.log; fi
+          if (eval "$FC_CHECK") > /tmp/check.log 2>&1 && bash .factory/core/scripts/pack-gates.sh >> /tmp/check.log 2>&1 && (eval "$FC_BUILD") > /tmp/build.log 2>&1; then C="pass"; else C="fail (after debugging)"; fi
+          tail -n 40 /tmp/check.log /tmp/build.log > /tmp/gate-tail.txt 2>/dev/null || true
+          node .factory/core/scripts/coverage-table.mjs > /tmp/coverage.md 2>/dev/null || rm -f /tmp/coverage.md
+          if [ -n "$PROTECTED" ]; then echo "guard=fail (debugger touched protected: $(echo $PROTECTED))" >> "$GITHUB_OUTPUT"
+          elif [ -n "$CHANGED" ]; then echo "guard=arbitrated (debugger changed:$CHANGED)" >> "$GITHUB_OUTPUT"
+          else echo "guard=pass" >> "$GITHUB_OUTPUT"; fi
+          echo "green=$G" >> "$GITHUB_OUTPUT"
+          echo "gate=$C" >> "$GITHUB_OUTPUT"
+
+      - name: Archive when every gate passes
+        id: verify
+        if: always() && steps.tests.outcome == 'success'
+        run: |
+          CHANGE="${{ steps.change.outputs.name }}"
+          GUARD="${{ steps.regate.outputs.guard || steps.guard.outputs.result }}"; GATE="${{ steps.regate.outputs.gate || steps.gate.outputs.result }}"
+          GREEN="${{ steps.regate.outputs.green || steps.green.outputs.result }}"
+          AR="skipped (a gate did not pass)"
+          if [[ "$GATE" == pass* && "$GREEN" == pass* ]] && [[ "$GUARD" == pass* || "$GUARD" == arbitrated* ]]; then
+            git add -A
+            if npx openspec archive "$CHANGE" -y > /tmp/archive.log 2>&1; then AR="pass (specs updated)"; else AR="fail (see the run log)"; cat /tmp/archive.log; fi
+          fi
+          echo "archive=$AR" >> "$GITHUB_OUTPUT"
+
+      - name: Open PR with evidence
+        id: pr
+        if: always() && steps.tests.outcome == 'success'
+        env:
+          CHANGE: ${{ steps.change.outputs.name }}
+          STARTED: ${{ steps.change.outputs.started }}
+          TESTS_SHA: ${{ steps.tests.outputs.sha }}
+          GUARD: ${{ steps.regate.outputs.guard || steps.guard.outputs.result }}
+          GATE: ${{ steps.regate.outputs.gate || steps.gate.outputs.result }}
+          RED: ${{ steps.red.outputs.result }}
+          GREEN: ${{ steps.regate.outputs.green || steps.green.outputs.result }}
+          COVERAGE: ${{ steps.coverage.outputs.result }}
+          ARCHIVE: ${{ steps.verify.outputs.archive }}
+          DEBUGGED: ${{ steps.debugger.outcome != 'skipped' && 'yes' || 'no' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: bash .factory/core/scripts/open-factory-pr.sh
+
+      # PRs opened with the workflow token start no workflows by themselves, so dispatch CI and the review.
+      - name: Dispatch CI and AI review
+        if: always() && steps.pr.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RISK: ${{ steps.change.outputs.risk || 'normal' }}
+        run: |
+          PR=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "factory/${ISSUE}" --state open --json number -q '.[0].number')
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "factory/${ISSUE}" || echo "Could not dispatch CI"
+          if [ -n "$PR" ] && [ "$RISK" = "high" ]; then
+            gh label create risk-high --repo "$GITHUB_REPOSITORY" --color B60205 --description "Risk tier high: architect review on the spec, two review stages on the build" > /dev/null 2>&1 || true
+            gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label risk-high || true
+          fi
+          if [ -n "$PR" ]; then gh workflow run factory-review.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" -f risk="$RISK" || echo "Could not dispatch the review"; fi
+
+      - name: Flag failure on the issue
+        if: failure() && steps.tests.outcome != 'success' && steps.change.outputs.name != ''
+        run: |
+          gh issue comment "$ISSUE" --body "Factory run failed before tests were written: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          gh issue edit "$ISSUE" --remove-label in-progress --add-label needs-human

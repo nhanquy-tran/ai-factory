@@ -1,0 +1,146 @@
+name: review
+
+# Reusable risk-tiered AI review, dispatched by the build through the app's factory-review.yml. Normal PRs
+# get one combined light review (spec compliance plus clear bugs). Risky PRs (`risk-high`) get stage 1 spec
+# compliance, then stage 2 code quality if stage 1 has no high or medium finding. The reviewer is Claude when
+# CLAUDE_API_KEY is set, so a different model family checks DeepSeek's code; reviewers never approve.
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        type: string
+        required: true
+      risk:
+        type: string
+        default: normal
+      factory_ref:
+        type: string
+        default: v1
+      clear_rereview:
+        description: Remove the `re-review` label afterwards (the caller was triggered by it)
+        type: boolean
+        default: false
+    secrets:
+      DEEPSEEK_API_KEY: { required: false }
+      CLAUDE_API_KEY: { required: false }
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      PR: ${{ inputs.pr }}
+      HAS_CLAUDE: ${{ secrets.CLAUDE_API_KEY != '' && vars.FACTORY_REVIEW_PROVIDER != 'deepseek' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Check out the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr checkout "$PR"
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+          echo "FACTORY_CONFIG_JSON=$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Review provider, risk tier and prompts
+        id: prompts
+        env:
+          VAR_MODEL: ${{ vars.FACTORY_REVIEW_MODEL }}
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RISK: ${{ inputs.risk }}
+        run: |
+          if [ "$HAS_CLAUDE" = "true" ]; then
+            echo "PROVIDER=anthropic" >> "$GITHUB_ENV"; echo "MODEL=${VAR_MODEL:-$FC_REVIEW_MODEL}" >> "$GITHUB_ENV"
+          else
+            {
+              echo "PROVIDER=deepseek"; echo "MODEL=$FC_BUILD_MODEL"
+              echo "ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic"
+              echo "ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-flash"
+              echo "ANTHROPIC_SMALL_FAST_MODEL=deepseek-flash"
+            } >> "$GITHUB_ENV"
+          fi
+          RISK="${INPUT_RISK:-normal}"
+          if gh pr view "$PR" --json labels -q '.labels[].name' | grep -qx risk-high; then RISK=high; fi
+          echo "RISK=$RISK" >> "$GITHUB_ENV"
+          if [ "$RISK" = "high" ]; then echo "STAGE1_MODE=full (stage 1 of 2: spec compliance only; stage 2 reviews code quality)" >> "$GITHUB_ENV"
+          else echo "STAGE1_MODE=light (you are the only review stage)" >> "$GITHUB_ENV"; fi
+          for r in spec-reviewer quality-reviewer; do
+            echo "${r//-/_}=$(node .factory/core/scripts/config.mjs role-files "$FACTORY_CONFIG_JSON" "$r")" >> "$GITHUB_OUTPUT"
+          done
+          echo "Risk tier: $RISK" >> "$GITHUB_STEP_SUMMARY"
+      - name: Review
+        id: review
+        timeout-minutes: 12
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'anthropic' && secrets.CLAUDE_API_KEY || secrets.DEEPSEEK_API_KEY }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.spec_reviewer }}. Factory mode: ${{ env.STAGE1_MODE }}.
+            Repository: ${{ github.repository }}. PR number: ${{ env.PR }}.
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(ls:*),Bash(find:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+      - name: Stage 2 needed
+        id: stage1
+        if: always() && env.RISK == 'high' && steps.review.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | test("stage.:.spec")))] | last | .body // ""' | grep -o '"verdict":"[a-z-]*"' | tail -1 | cut -d'"' -f4)
+          if [ "$V" = "looks-good" ]; then echo "quality=run" >> "$GITHUB_OUTPUT"; else echo "quality=skip" >> "$GITHUB_OUTPUT"; fi
+          echo "Stage 1 verdict: ${V:-none}" >> "$GITHUB_STEP_SUMMARY"
+      - name: "Stage 2: code quality"
+        id: quality
+        if: always() && steps.stage1.outputs.quality == 'run'
+        timeout-minutes: 15
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'anthropic' && secrets.CLAUDE_API_KEY || secrets.DEEPSEEK_API_KEY }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.quality_reviewer }}.
+            Repository: ${{ github.repository }}. PR number: ${{ env.PR }}.
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(ls:*),Bash(find:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+      - name: Review verdict
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REVIEW_OUTCOME: ${{ steps.quality.outcome == 'skipped' && steps.review.outcome || steps.quality.outcome }}
+        run: bash .factory/core/scripts/review-verdict.sh "$PR"
+      - name: Metrics (reviewer)
+        if: always()
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.review.outputs.execution_file }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .factory/core/scripts/post-metrics.sh reviewer "$PR" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+      - name: Metrics (quality reviewer)
+        if: always() && steps.quality.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.quality.outputs.execution_file }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .factory/core/scripts/post-metrics.sh quality-reviewer "$PR" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+      - name: Clear re-review label
+        if: always() && inputs.clear_rereview
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label re-review

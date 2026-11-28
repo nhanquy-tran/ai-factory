@@ -1,0 +1,26 @@
+name: router
+
+# Reusable router: the owner labels a `ready` issue `build-now` -> the app's factory-build.yml builds it.
+# The caller passes its issues/labeled event through; the github context here is the caller's.
+
+on:
+  workflow_call:
+
+jobs:
+  route:
+    if: github.actor == github.repository_owner && github.event.label.name == 'build-now'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+      READY: ${{ contains(github.event.issue.labels.*.name, 'ready') || contains(github.event.issue.labels.*.name, 'in-review') || contains(github.event.issue.labels.*.name, 'needs-human') }}
+      ON_HOLD: ${{ contains(github.event.issue.labels.*.name, 'on-hold') }}
+    steps:
+      - run: |
+          if [ "$ON_HOLD" = "true" ] || [ "$READY" != "true" ]; then
+            gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --remove-label build-now
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "Factory: \`build-now\` needs an approved spec (label \`ready\`) and no \`on-hold\`. Nothing was started."
+            exit 0
+          fi
+          gh workflow run factory-build.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
+          echo "Dispatched the build for #$ISSUE"

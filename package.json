@@ -1,0 +1,13 @@
+{
+  "name": "ai-factory",
+  "private": true,
+  "type": "module",
+  "description": "The AI factory: reusable GitHub workflows, gates and agent prompts that build apps from OpenSpec changes.",
+  "scripts": {
+    "test": "vitest run",
+    "check": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^5"
+  }
+}

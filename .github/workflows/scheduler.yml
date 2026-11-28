@@ -1,0 +1,47 @@
+name: scheduler
+
+# Reusable scheduler: starts builds for `ready` issues when their dependencies are merged and a lane is free
+# (database 1, shared 1, web scheduler.web_lanes), at most scheduler.max_parallel at once, and writes the
+# "Factory state" issue with the queue depth. It also deletes phantom CI runs. scheduler.enabled: false in
+# the app config, or the repo variable FACTORY_SCHEDULER=off, turns it off.
+
+on:
+  workflow_call:
+    inputs:
+      dry_run: { type: boolean, default: false }
+      factory_ref: { type: string, default: v1 }
+
+jobs:
+  schedule:
+    if: vars.FACTORY_SCHEDULER != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Schedule
+        if: env.FC_SCHEDULER == 'on'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VAR_MAX_PARALLEL: ${{ vars.FACTORY_MAX_PARALLEL }}
+          VAR_WEB_LANES: ${{ vars.FACTORY_WEB_LANES }}
+          VAR_MIN_QUEUE: ${{ vars.FACTORY_MIN_QUEUE }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: |
+          export MAX_PARALLEL="${VAR_MAX_PARALLEL:-$FC_MAX_PARALLEL}" WEB_LANES="${VAR_WEB_LANES:-$FC_WEB_LANES}" MIN_QUEUE="${VAR_MIN_QUEUE:-$FC_MIN_QUEUE}"
+          node .factory/core/scripts/scheduler.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Delete phantom CI runs
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: bash .factory/core/scripts/clean-ci-noise.sh | tee -a "$GITHUB_STEP_SUMMARY"

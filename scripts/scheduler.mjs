@@ -1,0 +1,97 @@
+// Factory scheduler (factory review of 28 Nov 2026, F4): starts builds for `ready` issues as soon as
+// their dependencies are merged and a lane is free, so builders never sit idle while approved specs
+// wait, and writes the "Factory state" issue with the queue depth.
+// Env: GH_TOKEN, GITHUB_REPOSITORY, MAX_PARALLEL, WEB_LANES, MIN_QUEUE, DRY_RUN.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { dependsOn, laneOf, parseRefs, plan, queueNote } from "./scheduler-rules.mjs";
+
+const repo = process.env.GITHUB_REPOSITORY;
+const maxParallel = Number(process.env.MAX_PARALLEL || 3);
+const webLanes = Number(process.env.WEB_LANES || 2);
+const minQueue = Number(process.env.MIN_QUEUE || 5);
+const dryRun = process.env.DRY_RUN === "1";
+
+const gh = (...args) => execFileSync("gh", args, { encoding: "utf8" }).trim();
+const ghJson = (...args) => JSON.parse(gh(...args) || "null");
+const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+
+// Same lookup as the build: the change folder added by the spec commit for this issue.
+function changeFolderFor(issue) {
+  try {
+    const out = git("log", "-E", `--grep=^spec: .*\\(#${issue}\\)( \\(#[0-9]+\\))?$`, "--format=", "--name-only", "--", "openspec/changes");
+    const counts = new Map();
+    for (const path of out.split("\n")) {
+      const m = path.match(/^openspec\/changes\/([^/]+)\//);
+      if (m && m[1] !== "archive") counts.set(m[1], (counts.get(m[1]) || 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+function changeOf(issue) {
+  const name = changeFolderFor(issue);
+  const read = (f) => {
+    const p = name && `openspec/changes/${name}/${f}`;
+    return p && existsSync(p) ? readFileSync(p, "utf8") : "";
+  };
+  const proposal = read("proposal.md");
+  const text = [proposal, read("design.md"), read("tasks.md")].join("\n");
+  return { name, proposal, touches: parseRefs(proposal, "Touches"), lane: laneOf(text) };
+}
+
+const issues = ghJson("issue", "list", "--repo", repo, "--state", "all", "--limit", "300", "--json", "number,title,state,labels,body");
+const byNumber = new Map(issues.map((i) => [i.number, { ...i, labelNames: i.labels.map((l) => l.name) }]));
+const open = [...byNumber.values()].filter((i) => i.state === "OPEN");
+const has = (i, ...labels) => labels.some((l) => i.labelNames.includes(l));
+const isDone = (n) => byNumber.get(n)?.state === "CLOSED";
+
+const busy = open
+  .filter((i) => has(i, "build-now", "in-progress", "in-review"))
+  .map((i) => ({ number: i.number, running: has(i, "build-now", "in-progress"), ...changeOf(i.number) }));
+
+const ready = open
+  .filter((i) => has(i, "ready") && !has(i, "on-hold", "build-now", "in-progress", "in-review", "needs-human"))
+  .sort((a, b) => a.number - b.number)
+  .map((i) => {
+    const change = changeOf(i.number);
+    return { number: i.number, title: i.title, deps: dependsOn(i.body, change.proposal), ...change };
+  });
+
+const decisions = plan({ ready, busy, isDone, maxParallel, webLanes });
+const actions = [];
+for (const d of decisions.filter((x) => x.start)) {
+  actions.push(`#${d.number}: build dispatched`);
+  if (dryRun) continue;
+  gh("issue", "edit", String(d.number), "--repo", repo, "--remove-label", "ready", "--add-label", "build-now");
+  gh("workflow", "run", "factory-build.yml", "--repo", repo, "--ref", "main", "-f", `issue=${d.number}`);
+}
+
+const waiting = decisions.filter((d) => !d.start).length;
+const row = (n, title, lane, note) => `| #${n} | ${String(title).replace(/\|/g, "/").slice(0, 60)} | ${lane} | ${note} |`;
+const body = [
+  "Factory state, written by the scheduler (`factory-scheduler.yml`). Read this first in every new session.",
+  "",
+  `Updated: ${new Date().toISOString()} · running builds: ${busy.filter((b) => b.running).length + actions.length} of ${maxParallel} · web lanes: ${webLanes}`,
+  "",
+  queueNote(waiting, minQueue),
+  "",
+  "| Issue | Title | Lane | Scheduler note |",
+  "|---|---|---|---|",
+  ...busy.map((b) => row(b.number, byNumber.get(b.number).title, b.lane, b.running ? "building" : "waiting for the gate")),
+  ...ready.map((r) => row(r.number, r.title, r.lane, decisions.find((d) => d.number === r.number).note)),
+  ...(busy.length || ready.length ? [] : ["| - | nothing building or ready | | |"]),
+  "",
+  "## Actions this run",
+  ...(actions.length ? actions.map((a) => `- ${a}`) : ["- none"]),
+].join("\n");
+
+console.log(body);
+if (!dryRun) {
+  gh("label", "create", "factory-state", "--repo", repo, "--color", "0E8A16", "--description", "Written by the factory scheduler", "--force");
+  const existing = ghJson("issue", "list", "--repo", repo, "--label", "factory-state", "--state", "open", "--json", "number");
+  if (existing.length) gh("issue", "edit", String(existing[0].number), "--repo", repo, "--body", body);
+  else gh("issue", "create", "--repo", repo, "--title", "Factory state", "--label", "factory-state", "--body", body);
+}

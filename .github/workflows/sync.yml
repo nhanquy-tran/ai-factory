@@ -1,0 +1,70 @@
+name: sync
+
+# Reusable: with two web lanes, factory PRs that both appended to the same append-only files
+# (paths.append_only in the app config, e.g. the i18n dictionary) conflict once one of them merges. After each
+# push to main this merges main into every conflicting factory PR, keeps both sides in those files,
+# typechecks and pushes. Any other conflict, or a failed typecheck, is left to the gate with a comment.
+
+on:
+  workflow_call:
+    inputs:
+      factory_ref: { type: string, default: v1 }
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+      - name: Merge main into conflicting factory PRs
+        run: |
+          git config user.name "$FC_GIT_NAME"
+          git config user.email "factory@users.noreply.github.com"
+          APPEND_ONLY="${FC_APPEND_ONLY//,/ }"
+          [ -z "$APPEND_ONLY" ] && { echo "No append-only files configured" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          PRS=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefName -q '.[] | select(.headRefName | startswith("factory/")) | "\(.number) \(.headRefName)"')
+          echo "$PRS" | while read -r PR BRANCH; do
+            [ -z "$PR" ] && continue
+            # GitHub computes mergeability lazily after a push to main.
+            for i in 1 2 3 4 5; do
+              STATE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json mergeable -q .mergeable)
+              [ "$STATE" != "UNKNOWN" ] && break; sleep 6
+            done
+            [ "$STATE" = "CONFLICTING" ] || continue
+            git checkout -q -B "$BRANCH" "origin/$BRANCH"
+            if git merge -q --no-edit origin/main; then continue; fi
+            CONFLICTS=$(git diff --name-only --diff-filter=U)
+            OTHER=$(for f in $CONFLICTS; do case " $APPEND_ONLY " in *" $f "*) ;; *) echo "$f";; esac; done)
+            # The workflow token cannot push a merge that carries workflow file changes from main; then the gate merges.
+            if [ -z "$OTHER" ] && node .factory/core/scripts/resolve-append-conflicts.mjs $CONFLICTS && (eval "$FC_TYPECHECK") > /tmp/tc.log 2>&1 \
+              && git add $CONFLICTS && git commit -q --no-edit && git push -q origin "HEAD:$BRANCH"; then
+              # The merge only brings in main, so the AI review verdict of the previous head still applies.
+              OLD=$(git rev-parse HEAD^1)
+              gh api "repos/${GITHUB_REPOSITORY}/commits/${OLD}/status" --jq '.statuses[] | select(.context == "factory/review") | "\(.state)\t\(.description)\t\(.target_url)"' | head -1 \
+                | while IFS=$'\t' read -r S D U; do
+                    gh api "repos/${GITHUB_REPOSITORY}/statuses/$(git rev-parse HEAD)" -f state="$S" -f context="factory/review" -f description="${D} (kept after sync with main)" -f target_url="$U" > /dev/null || true
+                  done
+              gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" || echo "Could not dispatch CI"
+              gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Factory sync: merged main and kept both sides in $(echo $CONFLICTS | tr '\n' ' '); typecheck passes. CI dispatched."
+              echo "#$PR: resolved $(echo $CONFLICTS)" >> "$GITHUB_STEP_SUMMARY"
+            else
+              git merge --abort 2>/dev/null; git reset -q --hard "origin/$BRANCH"
+              WHY=${OTHER:+conflict in $(echo $OTHER | tr '\n' ' ')}
+              LAST=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" --jq '[.[] | select(.user.login == "github-actions[bot]")] | last | .body // ""')
+              [[ "$LAST" == "Factory sync: could not merge"* ]] && continue
+              gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Factory sync: could not merge main automatically (${WHY:-typecheck failed or the merge carries workflow changes}). The gate resolves it."
+              echo "#$PR: left to the gate (${WHY:-typecheck failed})" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done

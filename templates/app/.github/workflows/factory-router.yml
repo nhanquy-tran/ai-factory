@@ -1,0 +1,14 @@
+name: "Factory 0: router"
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  actions: write
+  issues: write
+
+jobs:
+  route:
+    if: github.event.label.name == 'build-now'
+    uses: nhanquy-tran/ai-factory/.github/workflows/router.yml@v1
