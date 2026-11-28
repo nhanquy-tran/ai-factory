@@ -52,7 +52,7 @@ function main() {
   const repo = process.env.GITHUB_REPOSITORY;
   const self = process.argv[2] || "";
   const dryRun = process.env.DRY_RUN === "1";
-  const gh = (...args) => execFileSync("gh", args, { encoding: "utf8" }).trim();
+  const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
   const now = Date.now();
   const lines = [];
   for (const job of JOBS) {
@@ -63,7 +63,7 @@ function main() {
     const cron = parseCron(yaml);
     if (!cron) { lines.push(`- ${job.file}: cron not understood, skipped`); continue; }
     const slot = lastSlot(cron, now);
-    const runs = JSON.parse(gh("api", `repos/${repo}/actions/workflows/${job.file}/runs?per_page=100`)).workflow_runs
+    const runs = JSON.parse(gh("api", `repos/${repo}/actions/workflows/${job.file}/runs?per_page=100`, "--jq", "[.workflow_runs[] | {conclusion, display_title, created_at}]"))
       .filter((r) => r.conclusion !== "skipped" && (!job.title || job.title.test(r.display_title || "")));
     const last = runs.length ? Date.parse(runs[0].created_at) : 0;
     if (last >= slot) { lines.push(`- ${job.file}: ok (last run ${runs[0].created_at})`); continue; }
