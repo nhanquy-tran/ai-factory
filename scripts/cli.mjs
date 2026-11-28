@@ -28,7 +28,7 @@ export function parseArgs(argv) {
 
 function originRepo(root) {
   try {
-    const url = execFileSync("git", ["remote", "get-url", "origin"], { cwd: root, encoding: "utf8" }).trim();
+    const url = execFileSync("git", ["remote", "get-url", "origin"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     return /github\.com[:/]([^/]+\/[^/.]+?)(\.git)?$/.exec(url)?.[1];
   } catch {
     return undefined;
