@@ -4,3 +4,5 @@ packs: [nextjs-supabase]
 mode: light
 risk: { sensitive: [notes] }
 scheduler: { enabled: true }
+models:
+  build: { provider: anthropic }

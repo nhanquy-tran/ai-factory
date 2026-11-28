@@ -1,0 +1,21 @@
+name: Fixture build
+
+# Runs the factory build at @v1 for the fixture issue. No model key is set, so the agents fail by design:
+# this checks the plumbing (config, core clone, prompts, change lookup, risk tier, labels, failure path).
+on:
+  push:
+    branches: [fixture-build]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+jobs:
+  build:
+    uses: nhanquy-tran/ai-factory/.github/workflows/build.yml@v1
+    with:
+      issue: "2"
+      factory_ref: v1
+    secrets: inherit
