@@ -1,0 +1,36 @@
+name: Control pane to GitHub Pages
+
+# Publishes dashboard/ (the multi-project control pane) to https://nhanquy-tran.github.io/ai-factory/.
+
+on:
+  push:
+    branches: [main]
+    paths: ["dashboard/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v6
+      # Stamp the commit onto the CSS/JS links so a cached old app.js is never paired with a new index.html.
+      - run: sed -i "s/?v=dev/?v=${GITHUB_SHA::7}/g" dashboard/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dashboard
+      - id: deployment
+        uses: actions/deploy-pages@v5
