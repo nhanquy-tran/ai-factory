@@ -1,0 +1,76 @@
+name: claude
+
+# Reusable @claude fixer (features.claude_fixer, from Family Guardian): an owner's @claude comment on an
+# issue or PR runs Claude Code with a tool allowlist (gate fix rounds, conflicts the watchdog hands over).
+# The caller passes its issue_comment or pull_request_review_comment event through and checks that the
+# comment is the owner's. Uses models.build.provider (DeepSeek or Anthropic).
+
+on:
+  workflow_call:
+    inputs:
+      factory_ref: { type: string, default: v1 }
+    secrets:
+      DEEPSEEK_API_KEY: { required: false }
+      CLAUDE_API_KEY: { required: false }
+      FACTORY_TOKEN: { required: false }
+
+jobs:
+  config:
+    if: contains(github.event.comment.body, '@claude') && github.event.comment.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.switch.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .factory/config.yml
+          sparse-checkout-cone-mode: false
+      - id: switch
+        run: echo "enabled=$(yq '.features.claude_fixer // false' .factory/config.yml)" >> "$GITHUB_OUTPUT"
+
+  claude:
+    needs: config
+    if: needs.config.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Provider
+        env:
+          VAR_PROVIDER: ${{ vars.FACTORY_BUILD_PROVIDER }}
+          VAR_MODEL: ${{ vars.FACTORY_FIXER_MODEL }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          VAR_FLOOR: ${{ vars.FACTORY_MIN_BALANCE_USD }}
+        run: |
+          bash .factory/core/scripts/provider-env.sh build > /tmp/provider.env
+          cat /tmp/provider.env >> "$GITHUB_ENV"
+          if grep -qx PROVIDER=deepseek /tmp/provider.env && ! node .factory/core/scripts/budget-check.mjs "${VAR_FLOOR:-$FC_MIN_BALANCE}"; then
+            echo "::error::DeepSeek budget gate: @claude not started"; exit 1
+          fi
+      - uses: anthropics/claude-code-action@v1
+        id: agent
+        timeout-minutes: 20
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'deepseek' && secrets.DEEPSEEK_API_KEY || secrets.CLAUDE_API_KEY }}
+          github_token: ${{ secrets.FACTORY_TOKEN || github.token }}
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(mkdir -p:*),Bash(npm run check),Bash(npm run build),Bash(${{ env.FC_CHECK }}),Bash(${{ env.FC_BUILD }}),Bash(npx vitest run:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git rm:*),Bash(git commit:*),Bash(git push),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh issue comment:*)"
+            --disallowedTools "Edit(.env*),Write(.env*),Edit(.github/**),Write(.github/**),Edit(.factory/**),Write(.factory/**)"
+      - name: Metrics (fixer)
+        if: always()
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.agent.outputs.execution_file }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .factory/core/scripts/post-metrics.sh fixer "$NUMBER" "$EXEC_FILE" "$MODEL" "$PROVIDER"

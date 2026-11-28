@@ -1,0 +1,54 @@
+name: watchdog
+
+# Reusable watchdog (features.watchdog, from Family Guardian): restarts agent runs that made no progress for
+# 30+ minutes once older than 60 minutes (at most 2 restarts, then needs-human), merges main into factory/spec
+# PRs that conflict with it (GitHub runs no PR workflows on those) or asks @claude (features.claude_fixer) or a
+# human, and revives missed cron slots of the other factory workflows.
+
+on:
+  workflow_call:
+    inputs:
+      factory_ref: { type: string, default: v1 }
+    secrets:
+      FACTORY_TOKEN: { required: false }
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.switch.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .factory/config.yml
+          sparse-checkout-cone-mode: false
+      - id: switch
+        run: echo "enabled=$(yq '.features.watchdog // false' .factory/config.yml)" >> "$GITHUB_OUTPUT"
+
+  watch:
+    needs: config
+    if: needs.config.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_TOKEN || github.token }}
+      RUN_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.FACTORY_TOKEN || github.token }}
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - run: bash .factory/core/scripts/watchdog.sh
+      - name: Revive missed schedules
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .factory/core/scripts/revive-schedules.mjs factory-watchdog.yml | tee -a "$GITHUB_STEP_SUMMARY"

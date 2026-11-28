@@ -1,0 +1,112 @@
+name: evidence
+
+# Reusable evidence refresh (features.evidence, from Family Guardian). On every later push to a PR:
+#   factory/* PRs: recompute the deterministic evidence (refresh-evidence.mjs) into "Evidence (latest push)",
+#                  so reviewers and the gate never judge the stale build-time table
+#   spec/* PRs:    re-run the spec eval and keep one comment with the result, so fix rounds are re-checked
+# The caller passes its pull_request (synchronize) event through. Dependency install scripts stay off;
+# commands.prepare runs the app's own prepare step (for example generated types the tests need).
+
+on:
+  workflow_call:
+    inputs:
+      factory_ref: { type: string, default: v1 }
+
+jobs:
+  config:
+    if: startsWith(github.head_ref, 'factory/') || startsWith(github.head_ref, 'spec/')
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.switch.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .factory/config.yml
+          sparse-checkout-cone-mode: false
+      - id: switch
+        run: echo "enabled=$(yq '.features.evidence // false' .factory/config.yml)" >> "$GITHUB_OUTPUT"
+
+  evidence:
+    needs: config
+    if: needs.config.outputs.enabled == 'true' && startsWith(github.head_ref, 'factory/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+        with:
+          ignore-scripts: "true"
+      - name: App prepare step
+        if: env.FC_PREPARE != ''
+        run: eval "$FC_PREPARE"
+      - name: Refresh evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .factory/core/scripts/refresh-evidence.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  spec-eval:
+    needs: config
+    if: needs.config.outputs.enabled == 'true' && startsWith(github.head_ref, 'spec/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+        with:
+          ignore-scripts: "true"
+      - name: Spec eval (latest push)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          ISSUE="${BRANCH#spec/}"
+          CHANGE=$(git diff --name-only "$BASE"...HEAD -- openspec/changes | sed -n 's#^openspec/changes/\([^/]*\)/.*#\1#p' | grep -v '^archive$' | sort | uniq -c | sort -rn | head -1 | awk '{print $2}' || true)
+          if [ -z "$CHANGE" ]; then echo "No change folder in this PR."; exit 0; fi
+          ISSUE_LABELS=$(gh issue view "$ISSUE" --repo "$GITHUB_REPOSITORY" --json labels -q '[.labels[].name]|join(",")' 2>/dev/null || true)
+          MODE="$FC_MODE"
+          if [ "$FC_FULL_MODE_LABEL" = "on" ] && [[ ",$ISSUE_LABELS," == *",full-mode,"* ]]; then MODE=full; fi
+          ADDS_ADR=0
+          if git diff --name-only --diff-filter=A "$BASE"...HEAD -- docs/decisions | grep -q '/[0-9]\{4\}-'; then ADDS_ADR=1; fi
+          ISSUE_LABELS="$ISSUE_LABELS" ADDS_ADR=$ADDS_ADR MODE=$MODE GITHUB_OUTPUT=/tmp/eval.out node .factory/core/scripts/factory-eval.mjs spec "$CHANGE" > /tmp/eval.md 2>/dev/null || true
+          RESULT=$(sed -n 's/^result=//p' /tmp/eval.out 2>/dev/null || true)
+          RISK=$(sed -n 's/^risk=//p' /tmp/eval.out 2>/dev/null || true)
+          LABELLED=$(gh pr view "$PR" --json labels -q '[.labels[].name]|index("risk-high")' 2>/dev/null || true)
+          {
+            echo "<!-- factory-spec-eval -->"
+            echo "**Spec eval (latest push, ${MODE} mode):** ${RESULT:-not run}"
+            if [ "$RISK" = "high" ] && { [ "$LABELLED" = "null" ] || [ -z "$LABELLED" ]; }; then
+              echo
+              echo "Risk is now **high** but this PR had no architect review. The spec gate reviews the design itself or asks for a review."
+            fi
+            echo
+            cat /tmp/eval.md 2>/dev/null || true
+          } > /tmp/comment.md
+          ID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" --jq '[.[] | select(.body | startswith("<!-- factory-spec-eval -->"))] | last | .id // empty')
+          if [ -n "$ID" ]; then gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${ID}" -F body=@/tmp/comment.md > /dev/null
+          else gh pr comment "$PR" --body-file /tmp/comment.md > /dev/null; fi
+          cat /tmp/comment.md >> "$GITHUB_STEP_SUMMARY"
+          case "$RESULT" in pass*) ;; *) echo "::error::Spec eval: ${RESULT:-not run}"; exit 1 ;; esac

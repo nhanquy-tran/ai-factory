@@ -1,0 +1,104 @@
+name: architecture
+
+# Reusable weekly architecture check (features.architecture_check, from Family Guardian): arch-facts.mjs
+# collects facts, the architecture-steward agent judges them and writes one report, posted as an
+# `architecture` issue (the previous one is closed). Nothing is built from it automatically. The steward is a
+# checker, so it uses models.review.provider (Claude when CLAUDE_API_KEY is set, else DeepSeek).
+
+on:
+  workflow_call:
+    inputs:
+      days: { type: string, default: "7" }
+      factory_ref: { type: string, default: v1 }
+    secrets:
+      DEEPSEEK_API_KEY: { required: false }
+      CLAUDE_API_KEY: { required: false }
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.switch.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .factory/config.yml
+          sparse-checkout-cone-mode: false
+      - id: switch
+        run: echo "enabled=$(yq '.features.architecture_check // false' .factory/config.yml)" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: config
+    if: needs.config.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+          echo "FACTORY_CONFIG_JSON=$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Facts, provider and prompt
+        id: prompts
+        env:
+          DAYS: ${{ inputs.days }}
+          HAS_CLAUDE: ${{ secrets.CLAUDE_API_KEY != '' && vars.FACTORY_REVIEW_PROVIDER != 'deepseek' }}
+          VAR_MODEL: ${{ vars.FACTORY_STEWARD_MODEL }}
+        run: |
+          node .factory/core/scripts/arch-facts.mjs "$DAYS" > /tmp/facts.md
+          cat /tmp/facts.md >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p .factory/tmp && cp /tmp/facts.md .factory/tmp/facts.md
+          bash .factory/core/scripts/provider-env.sh review >> "$GITHUB_ENV"
+          echo "files=$(node .factory/core/scripts/config.mjs role-files "$FACTORY_CONFIG_JSON" architecture-steward)" >> "$GITHUB_OUTPUT"
+      - name: Architecture steward agent
+        id: agent
+        timeout-minutes: 15
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ""
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'anthropic' && secrets.CLAUDE_API_KEY || secrets.DEEPSEEK_API_KEY }}
+          allowed_bots: github-actions
+          github_token: ${{ github.token }}
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.files }}.
+            The facts are in .factory/tmp/facts.md.
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Edit(docs/**),Write(docs/**),Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(git log:*),Bash(git show:*),Bash(git diff:*)"
+      - name: Post report
+        id: report
+        if: always()
+        env:
+          OUTCOME: ${{ steps.agent.outcome }}
+        run: |
+          gh label create architecture --color 5319E7 --description "Weekly architecture check" > /dev/null 2>&1 || true
+          DATE=$(date -u +%Y-%m-%d)
+          {
+            if [ -s docs/.architecture-report.md ]; then cat docs/.architecture-report.md; else echo "**The steward produced no report** (outcome: ${OUTCOME:-not run}). The facts below are still current."; fi
+            echo; echo "---"; cat /tmp/facts.md
+            echo; echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } > /tmp/body.md
+          NEW=$(gh issue create --title "Architecture check ${DATE}" --label architecture --body-file /tmp/body.md)
+          # One open check at a time: the new report supersedes older ones.
+          for n in $(gh issue list --label architecture --state open --search 'in:title "Architecture check"' --json number -q '.[].number'); do
+            [ "$n" = "${NEW##*/}" ] || gh issue close "$n" --comment "Superseded by ${NEW}."
+          done
+          echo "number=${NEW##*/}" >> "$GITHUB_OUTPUT"
+      - name: Metrics (architecture steward)
+        if: always() && steps.report.outputs.number != ''
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.agent.outputs.execution_file }}
+          NUMBER: ${{ steps.report.outputs.number }}
+        run: bash .factory/core/scripts/post-metrics.sh architecture-steward "$NUMBER" "$EXEC_FILE" "$MODEL" "$PROVIDER"

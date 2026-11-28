@@ -1,0 +1,153 @@
+name: docs
+
+# Reusable docs job (features.docs_job, from Family Guardian): applies the "## Docs to update" notes of
+# archived changes with the docs-writer agent and opens one docs PR. docs/docs-notes-applied.txt lists the
+# changes already handled, so a failed run loses nothing; a few changes per run keep the agent inside its time
+# limit. The docs writer uses models.build.provider.
+
+on:
+  workflow_call:
+    inputs:
+      batch: { type: string, default: "5" }
+      factory_ref: { type: string, default: v1 }
+    secrets:
+      DEEPSEEK_API_KEY: { required: false }
+      CLAUDE_API_KEY: { required: false }
+      FACTORY_TOKEN: { required: false }
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.switch.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .factory/config.yml
+          sparse-checkout-cone-mode: false
+      - id: switch
+        run: echo "enabled=$(yq '.features.docs_job // false' .factory/config.yml)" >> "$GITHUB_OUTPUT"
+
+  docs:
+    needs: config
+    if: needs.config.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.FACTORY_TOKEN || github.token }}
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+          echo "FACTORY_CONFIG_JSON=$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Collect docs notes
+        id: collect
+        env:
+          BATCH: ${{ inputs.batch }}
+        run: |
+          mkdir -p .factory/tmp
+          : > .factory/tmp/docs-todo.md; : > /tmp/docs-changes.txt
+          if [ -n "$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --search 'head:docs/nightly-' --json number -q '.[].number')" ]; then
+            echo "A docs PR is still open; skipping." >> "$GITHUB_STEP_SUMMARY"; echo "todo=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          mkdir -p docs && touch docs/docs-notes-applied.txt
+          for f in openspec/changes/archive/*/NOTES.md; do
+            [ -f "$f" ] || continue
+            NAME=$(basename "$(dirname "$f")")
+            grep -qx "$NAME" docs/docs-notes-applied.txt && continue
+            SECTION=$(awk '/^## Docs to update/{on=1;next} /^## /{on=0} on' "$f" | grep -v '^\s*$' || true)
+            [ -z "$SECTION" ] && continue
+            echo "$SECTION" | grep -qiE '^\s*-\s*(none|n/a)\s*$' && continue
+            [ "$(wc -l < /tmp/docs-changes.txt)" -ge "$BATCH" ] && break
+            echo "$NAME" >> /tmp/docs-changes.txt
+            printf '## %s\n%s\n\n' "$NAME" "$SECTION" >> .factory/tmp/docs-todo.md
+          done
+          if [ -s .factory/tmp/docs-todo.md ]; then echo "todo=yes" >> "$GITHUB_OUTPUT"; else echo "todo=no" >> "$GITHUB_OUTPUT"; fi
+          cat .factory/tmp/docs-todo.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Provider and prompt
+        id: prompts
+        if: steps.collect.outputs.todo == 'yes'
+        env:
+          VAR_PROVIDER: ${{ vars.FACTORY_BUILD_PROVIDER }}
+          VAR_MODEL: ${{ vars.FACTORY_DOCS_MODEL }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          VAR_FLOOR: ${{ vars.FACTORY_MIN_BALANCE_USD }}
+        run: |
+          bash .factory/core/scripts/provider-env.sh build > /tmp/provider.env
+          cat /tmp/provider.env >> "$GITHUB_ENV"
+          if grep -qx PROVIDER=deepseek /tmp/provider.env && ! node .factory/core/scripts/budget-check.mjs "${VAR_FLOOR:-$FC_MIN_BALANCE}"; then
+            echo "::error::DeepSeek budget gate: docs job not started"; exit 1
+          fi
+          echo "files=$(node .factory/core/scripts/config.mjs role-files "$FACTORY_CONFIG_JSON" docs-writer)" >> "$GITHUB_OUTPUT"
+      - name: Docs writer agent
+        id: agent
+        if: steps.collect.outputs.todo == 'yes'
+        timeout-minutes: 20
+        # A timeout or action error must not discard finished edits; the PR shows what was done.
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ""
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'deepseek' && secrets.DEEPSEEK_API_KEY || secrets.CLAUDE_API_KEY }}
+          allowed_bots: github-actions
+          github_token: ${{ github.token }}
+          prompt: Follow these files exactly, in this order. ${{ steps.prompts.outputs.files }}.
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Edit(docs/**),Write(docs/**),Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(git log:*),Bash(git show:*)"
+            --disallowedTools "Edit(docs/decisions/**),Write(docs/decisions/**),Edit(docs/docs-notes-applied.txt),Write(docs/docs-notes-applied.txt)"
+      - name: Open docs PR
+        id: pr
+        if: always() && steps.collect.outputs.todo == 'yes'
+        env:
+          OUTCOME: ${{ steps.agent.outcome }}
+        run: |
+          git checkout -- docs/docs-notes-applied.txt 2>/dev/null || true
+          # The agent may only write under docs/, so its report lives there until it goes into the PR body.
+          mv docs/.docs-report.md /tmp/docs-report.md 2>/dev/null || true
+          git add docs
+          if git diff --cached --quiet && [ "$OUTCOME" != "success" ]; then
+            echo "::error::The docs agent did not finish and changed nothing"; exit 1
+          fi
+          # Only a finished run marks its changes as handled; after an early stop they come back next run.
+          if [ "$OUTCOME" = "success" ]; then cat /tmp/docs-changes.txt >> docs/docs-notes-applied.txt; fi
+          git add docs
+          BRANCH="docs/nightly-$(date -u +%Y%m%d-%H%M)"
+          git config user.name "$FC_GIT_NAME"
+          git config user.email "factory@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git commit -m "docs: apply docs notes from merged changes"
+          git push -u origin "$BRANCH"
+          {
+            echo "Docs notes from $(wc -l < /tmp/docs-changes.txt) archived changes."
+            if [ "$OUTCOME" != "success" ]; then echo; echo "**The docs agent stopped early** (timeout or error); check the report before merging."; fi
+            echo; echo "## Notes"; cat .factory/tmp/docs-todo.md
+            echo; echo "## Report"; cat /tmp/docs-report.md 2>/dev/null || echo "no report"
+          } > /tmp/body.md
+          gh label create docs --color 0075CA --description "Docs only" > /dev/null 2>&1 || true
+          gh pr create --title "docs: apply docs notes from merged changes" --body-file /tmp/body.md --label docs --base main
+      - name: Metrics (docs-writer)
+        if: always() && steps.agent.outcome != 'skipped' && steps.agent.outcome != ''
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.agent.outputs.execution_file }}
+        run: |
+          PR=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --search 'head:docs/nightly-' --json number -q '.[0].number')
+          if [ -n "$PR" ]; then bash .factory/core/scripts/post-metrics.sh docs-writer "$PR" "$EXEC_FILE" "$MODEL" "$PROVIDER"; fi
+      - name: Flag failure
+        if: failure()
+        run: |
+          if [ -n "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'in:title "Factory docs job failed"' --json number -q '.[].number')" ]; then
+            echo "A docs-failure issue is already open."; exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Factory docs job failed $(date -u +%Y-%m-%d)" --label needs-human \
+            --body "The docs job failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Pending notes stay in the queue (docs/docs-notes-applied.txt)."
