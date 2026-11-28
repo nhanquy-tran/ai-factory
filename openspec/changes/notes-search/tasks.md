@@ -1,0 +1,2 @@
+- [ ] 1.1 Test in `apps/web/src/lib/notes.test.ts`
+- [ ] 1.2 Implement `searchNotes`
