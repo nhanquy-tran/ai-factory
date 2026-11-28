@@ -2,6 +2,8 @@ name: build
 
 # Reusable build: tests first (test writer), implement (developer), gates, debugger if a gate fails, PR with
 # evidence, then CI and the AI review are dispatched for the PR. Called by the app's factory-build.yml.
+# Full mode (mode: full, or a `full-mode` issue label with features.full_mode_label) adds hidden acceptance
+# tests, a hidden-test verdict by the debugger and the verifier before the archive; light mode skips them.
 # App values come from .factory/config.yml; repo variables override them (FACTORY_BUILD_PROVIDER,
 # FACTORY_BUILD_MODEL, FACTORY_CLAUDE_MODEL, FACTORY_MIN_BALANCE_USD, FACTORY_MAX_PER_RUN).
 
@@ -92,12 +94,20 @@ jobs:
               echo "MODEL=$BUILD_MODEL"
             } >> "$GITHUB_ENV"
           else
-            echo "MODEL=${VAR_CLAUDE_MODEL:-claude-sonnet-5-5}" >> "$GITHUB_ENV"
+            # models.build.model when it names a Claude model (provider anthropic), else Sonnet.
+            CLAUDE_MODEL=claude-sonnet-5-5
+            if [[ "$FC_BUILD_MODEL" == claude-* ]]; then CLAUDE_MODEL="$FC_BUILD_MODEL"; fi
+            echo "MODEL=${VAR_CLAUDE_MODEL:-$CLAUDE_MODEL}" >> "$GITHUB_ENV"
           fi
-          for r in test-writer developer debugger; do
+          for r in test-writer developer debugger verifier; do
             echo "${r//-/_}=$(node .factory/core/scripts/config.mjs role-files "$FACTORY_CONFIG_JSON" "$r")" >> "$GITHUB_OUTPUT"
           done
-          echo "Provider: $PROVIDER · app: $FC_NAME · core: ${{ inputs.factory_ref }}" >> "$GITHUB_STEP_SUMMARY"
+          # Full mode (hidden acceptance tests, verifier): mode: full in the config, or a `full-mode` label on
+          # the issue when features.full_mode_label is on.
+          MODE="$FC_MODE"
+          if [ "$FC_FULL_MODE_LABEL" = "on" ] && gh issue view "$ISSUE" --json labels -q '.labels[].name' | grep -qx full-mode; then MODE=full; fi
+          echo "MODE=$MODE" >> "$GITHUB_ENV"
+          echo "Provider: $PROVIDER · app: $FC_NAME · mode: $MODE · core: ${{ inputs.factory_ref }}" >> "$GITHUB_STEP_SUMMARY"
 
       # Real spend control: DeepSeek's balance must stay at or above the floor (config or FACTORY_MIN_BALANCE_USD).
       - name: "Gate: DeepSeek budget"
@@ -156,7 +166,7 @@ jobs:
           allowed_bots: github-actions
           github_token: ${{ github.token }}
           prompt: |
-            Follow these files exactly, in this order: ${{ steps.prompts.outputs.test_writer }}. Factory mode: ${{ env.FC_MODE }}.
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.test_writer }}. Factory mode: ${{ env.MODE }}.
             OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
           claude_args: |
             --model ${{ env.MODEL }}
@@ -179,6 +189,23 @@ jobs:
         env:
           EXEC_FILE: ${{ steps.test_writer.outputs.execution_file }}
         run: bash .factory/core/scripts/post-metrics.sh test-writer "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+
+      # Full mode: hidden acceptance tests are checked to fail now, then removed from the tree until after
+      # the build, so the developer never sees them.
+      - name: Hide acceptance tests
+        id: hidden_red
+        if: env.MODE == 'full'
+        run: |
+          CHANGE="${{ steps.change.outputs.name }}"
+          DIR="acceptance/$CHANGE"
+          if [ -d "$DIR" ] && ls "$DIR"/*.test.ts > /dev/null 2>&1; then
+            if npx vitest run "$DIR" > /tmp/hidden-red.log 2>&1; then echo "result=fail (acceptance tests pass without the implementation)" >> "$GITHUB_OUTPUT"
+            else echo "result=pass" >> "$GITHUB_OUTPUT"; fi
+            mkdir -p /tmp/acceptance && cp -r "$DIR" /tmp/acceptance/ && rm -rf "$DIR"
+            echo "count=$(find "/tmp/acceptance/$CHANGE" -name '*.test.ts' | wc -l)" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=fail (no acceptance tests written)" >> "$GITHUB_OUTPUT"; echo "count=0" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Commit tests
         id: tests
@@ -215,6 +242,7 @@ jobs:
         run: |
           DENY="Edit(**/*.test.ts),Write(**/*.test.ts),Edit(**/*.test.tsx),Write(**/*.test.tsx),Edit(docs/**),Write(docs/**),Edit(**/.env*),Write(**/.env*),Edit(.github/**),Write(.github/**),Edit(.factory/**),Write(.factory/**)"
           for f in "$FC_MIGRATIONS"/*.sql; do [ -e "$f" ] && DENY="$DENY,Edit($f),Write($f)"; done
+          if [ "$MODE" = "full" ]; then DENY="$DENY,Edit(acceptance/**),Write(acceptance/**)"; fi
           echo "deny=$DENY" >> "$GITHUB_OUTPUT"
 
       - name: Developer agent
@@ -229,7 +257,7 @@ jobs:
           allowed_bots: github-actions
           github_token: ${{ github.token }}
           prompt: |
-            Follow these files exactly, in this order: ${{ steps.prompts.outputs.developer }}. Factory mode: ${{ env.FC_MODE }}.
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.developer }}. Factory mode: ${{ env.MODE }}.
             OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
             If a test looks wrong, STOP and write it under "## Test concerns" in NOTES.md; never work around a test in the code.
           claude_args: |
@@ -321,7 +349,7 @@ jobs:
             --model ${{ env.MODEL }}
             --permission-mode default
             --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(mkdir -p:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npm run:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git rm:*),Bash(ls:*),Bash(bash .factory/core/packs:*),Bash(node .factory/core/packs:*)"
-            --disallowedTools "Edit(docs/**),Write(docs/**),Edit(.github/**),Write(.github/**),Edit(.factory/core/**),Write(.factory/core/**),Edit(.factory/config.yml),Edit(.factory/overlay/**),Bash(git rm ${{ env.FC_MIGRATIONS }}:*)"
+            --disallowedTools "Edit(docs/**),Write(docs/**),Edit(.github/**),Write(.github/**),Edit(.factory/core/**),Write(.factory/core/**),Edit(.factory/config.yml),Edit(.factory/overlay/**),Bash(git rm ${{ env.FC_MIGRATIONS }}:*)${{ env.MODE == 'full' && ',Edit(acceptance/**),Write(acceptance/**)' || '' }}"
 
       - name: Transcript (debugger)
         if: always() && steps.debugger.outputs.execution_file != ''
@@ -363,15 +391,132 @@ jobs:
           echo "green=$G" >> "$GITHUB_OUTPUT"
           echo "gate=$C" >> "$GITHUB_OUTPUT"
 
+      - name: "Gate: hidden acceptance tests"
+        id: hidden
+        if: always() && steps.tests.outcome == 'success' && env.MODE == 'full'
+        run: |
+          CHANGE="${{ steps.change.outputs.name }}"
+          if [ -d "/tmp/acceptance/$CHANGE" ]; then
+            mkdir -p acceptance && cp -r "/tmp/acceptance/$CHANGE" acceptance/
+            if npx vitest run "acceptance/$CHANGE" > /tmp/hidden.log 2>&1; then R="pass (${{ steps.hidden_red.outputs.count }} hidden tests)"
+            else R="fail (hidden acceptance tests fail, see the run log)"; tail -n 40 /tmp/hidden.log; fi
+          else R="fail (no acceptance tests)"; fi
+          mkdir -p .factory/tmp && cp /tmp/hidden.log .factory/tmp/ 2>/dev/null || true
+          echo "result=$R" >> "$GITHUB_OUTPUT"
+          # The verifier and the hidden verdict report only: staging lets the workflow drop their other edits.
+          git add -A
+
+      # The debugger reads the failing hidden tests and proposes code / test / spec per failure. It changes
+      # nothing but NOTES.md, so the hidden gate stays meaningful; the desktop gate acts on the verdict.
+      - name: Hidden test verdict (debugger)
+        id: hidden_verdict
+        timeout-minutes: 10
+        if: always() && env.MODE == 'full' && startsWith(steps.hidden.outputs.result, 'fail (hidden')
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ""
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'deepseek' && secrets.DEEPSEEK_API_KEY || secrets.CLAUDE_API_KEY }}
+          allowed_bots: github-actions
+          github_token: ${{ github.token }}
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.debugger }}. Work in hidden-test mode.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
+            Hidden tests: acceptance/${{ steps.change.outputs.name }}/. Output: .factory/tmp/hidden.log.
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(mkdir -p:*),Bash(npx vitest run:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*)"
+
+      - name: Keep only the verdict
+        id: hidden_verdict_result
+        if: always() && steps.hidden_verdict.outcome != 'skipped' && steps.hidden_verdict.outcome != ''
+        run: |
+          N="openspec/changes/${{ steps.change.outputs.name }}/NOTES.md"
+          cp "$N" /tmp/notes-keep.md 2>/dev/null || true
+          git checkout -- . && git clean -fdq -- .
+          if [ -f /tmp/notes-keep.md ]; then cp /tmp/notes-keep.md "$N" && git add "$N"; fi
+          V=$(grep -m1 -oE "^HIDDEN VERDICT: [a-z]+" "$N" 2>/dev/null | cut -d' ' -f3 || true)
+          echo "result=${V:-none}" >> "$GITHUB_OUTPUT"
+
+      - name: Transcript (hidden verdict)
+        if: always() && steps.hidden_verdict.outputs.execution_file != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcript-${{ matrix.issue }}-hidden-verdict
+          path: ${{ steps.hidden_verdict.outputs.execution_file }}
+          retention-days: 30
+
+      - name: Metrics (hidden verdict)
+        if: always() && steps.hidden_verdict.outcome != 'skipped' && steps.hidden_verdict.outcome != ''
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.hidden_verdict.outputs.execution_file }}
+        run: bash .factory/core/scripts/post-metrics.sh debugger "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+
+      # OpenSpec verify: completeness, correctness, coherence against the change and the specs.
+      - name: Verifier agent
+        id: verifier
+        timeout-minutes: 10
+        if: always() && steps.tests.outcome == 'success' && env.MODE == 'full'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ""
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'deepseek' && secrets.DEEPSEEK_API_KEY || secrets.CLAUDE_API_KEY }}
+          allowed_bots: github-actions
+          github_token: ${{ github.token }}
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.verifier }}.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
+            Write the result to openspec/changes/${{ steps.change.outputs.name }}/VERIFY.md (first line VERIFY: PASS or VERIFY: CRITICAL).
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Write,Skill,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(mkdir -p:*),Bash(npx openspec:*),Bash(openspec:*),Bash(npx vitest run:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*)"
+
+      - name: Transcript (verifier)
+        if: always() && steps.verifier.outputs.execution_file != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcript-${{ matrix.issue }}-verifier
+          path: ${{ steps.verifier.outputs.execution_file }}
+          retention-days: 30
+
+      - name: Metrics (verifier)
+        if: always() && steps.verifier.outcome != 'skipped' && steps.verifier.outcome != ''
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.verifier.outputs.execution_file }}
+        run: bash .factory/core/scripts/post-metrics.sh verifier "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+
       - name: Archive when every gate passes
         id: verify
         if: always() && steps.tests.outcome == 'success'
+        env:
+          HIDDEN: ${{ steps.hidden.outputs.result }}
         run: |
           CHANGE="${{ steps.change.outputs.name }}"
           GUARD="${{ steps.regate.outputs.guard || steps.guard.outputs.result }}"; GATE="${{ steps.regate.outputs.gate || steps.gate.outputs.result }}"
           GREEN="${{ steps.regate.outputs.green || steps.green.outputs.result }}"
+          FULL_OK=1
+          if [ "$MODE" = "full" ]; then
+            # The verifier reports only: keep VERIFY.md, drop any other edit it made (the build was staged before it ran).
+            V="openspec/changes/$CHANGE/VERIFY.md"
+            cp "$V" /tmp/verify-keep.md 2>/dev/null || true
+            git checkout -- . && git clean -fdq -- .
+            cp /tmp/verify-keep.md "$V" 2>/dev/null || true
+            if [ -f "$V" ] && head -1 "$V" | grep -q "VERIFY: PASS"; then VR="pass"; elif [ -f "$V" ]; then VR="fail (critical findings, see VERIFY.md)"; else VR="fail (no verify report)"; fi
+            cp "$V" /tmp/verify.md 2>/dev/null || true
+            echo "result=$VR" >> "$GITHUB_OUTPUT"
+            [[ "$VR" == pass* && "$HIDDEN" == pass* ]] || FULL_OK=0
+          fi
           AR="skipped (a gate did not pass)"
-          if [[ "$GATE" == pass* && "$GREEN" == pass* ]] && [[ "$GUARD" == pass* || "$GUARD" == arbitrated* ]]; then
+          if [ "$FULL_OK" = 1 ] && [[ "$GATE" == pass* && "$GREEN" == pass* ]] && [[ "$GUARD" == pass* || "$GUARD" == arbitrated* ]]; then
             git add -A
             if npx openspec archive "$CHANGE" -y > /tmp/archive.log 2>&1; then AR="pass (specs updated)"; else AR="fail (see the run log)"; cat /tmp/archive.log; fi
           fi
@@ -390,6 +535,10 @@ jobs:
           GREEN: ${{ steps.regate.outputs.green || steps.green.outputs.result }}
           COVERAGE: ${{ steps.coverage.outputs.result }}
           ARCHIVE: ${{ steps.verify.outputs.archive }}
+          HIDDEN_RED: ${{ steps.hidden_red.outputs.result }}
+          HIDDEN: ${{ steps.hidden.outputs.result }}
+          HIDDEN_VERDICT: ${{ steps.hidden_verdict_result.outputs.result }}
+          VERIFY: ${{ steps.verify.outputs.result }}
           DEBUGGED: ${{ steps.debugger.outcome != 'skipped' && 'yes' || 'no' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           FACTORY_REF: ${{ inputs.factory_ref }}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Commits remaining work, pushes the factory branch and opens or updates the PR with the gate evidence.
 # Env: ISSUE CHANGE STARTED TESTS_SHA GUARD GATE RED GREEN COVERAGE ARCHIVE DEBUGGED MODEL PROVIDER RUN_URL
+# Full mode only (MODE=full): HIDDEN_RED HIDDEN HIDDEN_VERDICT VERIFY.
 set -euo pipefail
 
 git add -A
@@ -40,13 +41,21 @@ NOTES_FILE="openspec/changes/${CHANGE}/NOTES.md"
   echo "| Eval: same tests pass after implementation | ${GREEN:-not run} |"
   echo "| npm run check:ci (coverage minimums) + build | ${GATE:-not run} |"
   echo "| Debugger needed | ${DEBUGGED:-no} |"
+  if [ "${MODE:-light}" = "full" ]; then
+    echo "| Hidden acceptance tests fail before, unseen by the developer | ${HIDDEN_RED:-not run} |"
+    echo "| Hidden acceptance tests pass after implementation | ${HIDDEN:-not run} |"
+    echo "| Hidden test verdict (debugger proposal, see NOTES) | ${HIDDEN_VERDICT:-not needed} |"
+    echo "| OpenSpec verify (completeness, correctness, coherence) | ${VERIFY:-not run} |"
+  fi
   echo "| Archive: delta specs merged into openspec/specs | ${ARCHIVE:-not run} |"
+  if [ "${MODE:-light}" = "full" ]; then echo "| Factory mode | full |"; fi
   echo "| Provider / model / wall time | ${PROVIDER} / ${MODEL} / ${MINUTES} min |"
   echo "| Run | ${RUN_URL} |"
   echo
   cat /tmp/evals.md 2>/dev/null || true
   if [ -f /tmp/coverage.md ]; then echo; echo "### Coverage by area"; echo; cat /tmp/coverage.md; echo; fi
   echo
+  if [ "${MODE:-light}" = "full" ] && [ -f /tmp/verify.md ]; then echo "<details><summary>Verify report</summary>"; echo; cat /tmp/verify.md; echo; echo "</details>"; echo; fi
   echo "## Developer notes"
   if [ -f "$NOTES_FILE" ]; then cat "$NOTES_FILE"; else echo "_No notes written._"; fi
   echo
@@ -59,7 +68,9 @@ NOTES_FILE="openspec/changes/${CHANGE}/NOTES.md"
 } > /tmp/pr-body.md
 
 LABELS="factory"; HUMAN=""
-for RESULT in "${GUARD:-}" "${GATE:-}" "${RED:-}" "${GREEN:-}" "${COVERAGE:-}" "${ARCHIVE:-}"; do
+RESULTS=("${GUARD:-}" "${GATE:-}" "${RED:-}" "${GREEN:-}" "${COVERAGE:-}" "${ARCHIVE:-}")
+if [ "${MODE:-light}" = "full" ]; then RESULTS+=("${HIDDEN_RED:-}" "${HIDDEN:-}" "${VERIFY:-}"); fi
+for RESULT in "${RESULTS[@]}"; do
   case "$RESULT" in pass*) ;; arbitrated*) LABELS="$LABELS,test-arbitrated" ;; *) HUMAN=1 ;; esac
 done
 if [ -n "$HUMAN" ] || [ -n "$CONFLICT" ]; then LABELS="$LABELS,needs-human"; fi

@@ -10,8 +10,13 @@ export const DEFAULTS = {
   name: "",
   packs: [],
   mode: "light",
-  commands: { check: "npm run check:ci", build: "npm run build", typecheck: "npm run typecheck", lint_fix: "" },
-  paths: { migrations: "supabase/migrations", protected: ["docs/", ".github/", ".factory/", ".env"], append_only: [] },
+  commands: { check: "npm run check:ci", build: "npm run build", typecheck: "npm run typecheck", lint_fix: "", prepare: "" },
+  paths: {
+    migrations: "supabase/migrations",
+    protected: ["docs/", ".github/", ".factory/", ".env"],
+    append_only: [],
+    sources: ["apps", "packages", "supabase/functions"],
+  },
   risk: { sensitive: [] },
   models: {
     build: { provider: "deepseek", model: "deepseek-v4-pro", min_balance_usd: 5 },
@@ -19,6 +24,16 @@ export const DEFAULTS = {
   },
   scheduler: { enabled: true, max_parallel: 3, web_lanes: 2, min_queue: 5 },
   dashboard: { colour: "#2457d6" },
+  // Family Guardian's extras, each off unless the app turns it on (README, docs/adopting.md).
+  features: {
+    full_mode_label: false,
+    spec_in_actions: false,
+    watchdog: false,
+    evidence: false,
+    docs_job: false,
+    architecture_check: false,
+    claude_fixer: false,
+  },
 };
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -39,10 +54,12 @@ export function loadConfig(raw) {
     if (!["deepseek", "anthropic"].includes(config.models[role].provider)) problems.push(`models.${role}.provider must be deepseek or anthropic`);
   }
   for (const [k, v] of Object.entries(config.commands)) if (/[\n\r]/.test(v)) problems.push(`commands.${k} must be one line`);
+  for (const [k, v] of Object.entries(config.features)) if (typeof v !== "boolean") problems.push(`features.${k} must be true or false`);
   return { config, problems };
 }
 
 const list = (a) => (a || []).join(",");
+const onOff = (v) => (v ? "on" : "off");
 
 export function envLines(config, repoName = "") {
   const c = config;
@@ -54,10 +71,12 @@ export function envLines(config, repoName = "") {
     FC_CHECK: c.commands.check,
     FC_BUILD: c.commands.build,
     FC_LINT_FIX: c.commands.lint_fix,
+    FC_PREPARE: c.commands.prepare,
     FC_TYPECHECK: c.commands.typecheck,
     FC_MIGRATIONS: c.paths.migrations,
     FC_PROTECTED: list(c.paths.protected),
     FC_APPEND_ONLY: list(c.paths.append_only),
+    FC_SOURCES: list(c.paths.sources),
     FC_SENSITIVE: list(c.risk.sensitive),
     FC_BUILD_PROVIDER: c.models.build.provider,
     FC_BUILD_MODEL: c.models.build.model,
@@ -68,6 +87,13 @@ export function envLines(config, repoName = "") {
     FC_MAX_PARALLEL: String(c.scheduler.max_parallel),
     FC_WEB_LANES: String(c.scheduler.web_lanes),
     FC_MIN_QUEUE: String(c.scheduler.min_queue),
+    FC_FULL_MODE_LABEL: onOff(c.features.full_mode_label),
+    FC_SPEC_IN_ACTIONS: onOff(c.features.spec_in_actions),
+    FC_WATCHDOG: onOff(c.features.watchdog),
+    FC_EVIDENCE: onOff(c.features.evidence),
+    FC_DOCS_JOB: onOff(c.features.docs_job),
+    FC_ARCHITECTURE_CHECK: onOff(c.features.architecture_check),
+    FC_CLAUDE_FIXER: onOff(c.features.claude_fixer),
   };
   return Object.entries(vars).map(([k, v]) => `${k}=${v ?? ""}`);
 }

@@ -23,11 +23,11 @@ Append `## Debugging` to `openspec/changes/<name>/NOTES.md`: per failure the roo
 
 Read only the failing tests, their scenarios, the design section they refer to, the code they call, and `docs/platform-notes.md` and the stack pack notes (`.factory/core/packs/*/platform-notes.md`). Stop when every failure has a verdict.
 
-## Hidden-test mode
+## Hidden-test mode (full mode only)
 
 When the prompt says **hidden-test mode**, the hidden acceptance tests (`acceptance/<change>/`) failed after the build. You may now read them, but you change no code and no test: a fix made while seeing the hidden tests would defeat them. The gate acts on your verdict.
 
-1. Read `/tmp/hidden.log`, each failing hidden test, the scenario and requirement it checks, and the code it exercises. Reproduce with `npx vitest run acceptance/<change>`.
+1. Read `.factory/tmp/hidden.log`, each failing hidden test, the scenario and requirement it checks, and the code it exercises. Reproduce with `npx vitest run acceptance/<change>`.
 2. Per failing test, decide by the spec:
    - **code**: the implementation breaks the spec. Name the file and the minimal fix.
    - **test**: the test asserts something the spec does not say, or contradicts it. Quote the spec line and give the corrected assertion.
