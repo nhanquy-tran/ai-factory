@@ -70,6 +70,10 @@ describe("formProblems", () => {
     expect(formProblems("f.tsx", text)).toEqual([]);
   });
 
+  it("accepts a wrapper that forwards its props to the form", () => {
+    expect(formProblems("f.tsx", "export function ActionForm({ children, ...props }) { return <form {...props}>{children}</form>; }")).toEqual([]);
+  });
+
   it("ignores forms mentioned in comments", () => {
     expect(formProblems("f.tsx", "  // Not a <form>: nested forms are invalid\n{/* <form> */}\nconst url = 'https://x';")).toEqual([]);
   });

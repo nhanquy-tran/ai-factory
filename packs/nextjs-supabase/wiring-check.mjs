@@ -41,7 +41,8 @@ export function formProblems(file, text) {
   text = withoutComments(text);
   for (const m of text.matchAll(/<form\b([^>]*)>/g)) {
     const attrs = m[1];
-    const ok = /\baction=/.test(attrs) || /\bonSubmit=/.test(attrs) || /\bmethod=["']get["']/i.test(attrs);
+    // A wrapper component that forwards its props ({...props}) passes the caller's action through.
+    const ok = /\baction=/.test(attrs) || /\bonSubmit=/.test(attrs) || /\bmethod=["']get["']/i.test(attrs) || /\{\s*\.\.\.\w+\s*\}/.test(attrs);
     if (!ok) {
       const line = text.slice(0, m.index).split("\n").length;
       problems.push(`${file}:${line}: <form> has no action, onSubmit or method="get"; it cannot submit anything`);
