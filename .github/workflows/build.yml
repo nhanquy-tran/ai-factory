@@ -204,7 +204,9 @@ jobs:
       - name: "Eval: scenario coverage"
         id: coverage
         continue-on-error: true
-        run: node .factory/core/scripts/factory-eval.mjs coverage "${{ steps.change.outputs.name }}" $(cat /tmp/test-files.txt) > /tmp/evals.md
+        run: |
+          mapfile -t FILES < /tmp/test-files.txt
+          node .factory/core/scripts/factory-eval.mjs coverage "${{ steps.change.outputs.name }}" "${FILES[@]}" > /tmp/evals.md
 
       # Belt: Claude Code deny rules. Braces: the "tests not weakened, protected files untouched" gate,
       # which does not depend on the harness or model honouring the rules.
