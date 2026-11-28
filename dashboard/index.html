@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>AI Factory</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="tokens.css?v=dev">
+  <link rel="stylesheet" href="style.css?v=dev">
+</head>
+<body>
+  <header class="nav-bar">
+    <div class="nav-in">
+      <a class="brand" href="#projects"><img src="icon.svg" width="30" height="30" alt=""><span>AI Factory <span class="brand-sub">control pane</span></span></a>
+      <div class="switcher">
+        <button id="project-btn" type="button" class="project-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="project-menu">
+          <span id="project-dot" class="dot"></span><span id="project-name">Loading…</span><span class="caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="project-menu" class="menu" role="menu" aria-label="Projects" hidden></div>
+      </div>
+      <nav class="tabs" aria-label="Sections">
+        <a href="#projects">All projects</a>
+        <a href="#board">Board</a>
+        <a href="#specs">Specs</a>
+        <a href="#runs">Runs</a>
+        <a href="#cost">Cost</a>
+        <a href="#health">Health</a>
+        <a href="#workflow">Workflow</a>
+      </nav>
+      <div class="top-actions">
+        <span class="meta-line"><a id="repo-link" href="#"></a> <span id="status"></span> <span id="rate"></span></span>
+        <button id="refresh" type="button">Refresh</button>
+        <button id="token-btn" type="button" class="primary">Token</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <main>
+    <section id="projects">
+      <h2>All projects</h2>
+      <div id="projects-body" class="table-wrap"></div>
+      <p id="projects-note" class="muted small"></p>
+    </section>
+
+    <section id="board">
+      <h2>Pipeline</h2>
+      <div id="board-cols" class="board"></div>
+    </section>
+
+    <section id="specs">
+      <h2>Specs</h2>
+      <div id="specs-body" class="table-wrap"></div>
+    </section>
+
+    <section id="runs">
+      <h2>Factory runs</h2>
+      <div id="agent-time" class="tiles"></div>
+      <div id="runs-body" class="table-wrap"></div>
+    </section>
+
+    <section id="cost">
+      <h2>Cost</h2>
+      <div id="cost-tiles" class="tiles"></div>
+      <h3>Per issue and step</h3>
+      <div id="cost-issues" class="table-wrap"></div>
+      <p class="muted small">From <code>&lt;!-- factory-metrics --&gt;</code> comments posted by the factory workflows (last 300 comments, owner and bot authors only). "n/a": the step ran before its cost was measured (older @claude fix rounds). Click an issue for its timeline.</p>
+    </section>
+
+    <section id="health">
+      <h2>Factory health</h2>
+      <div id="health-tiles" class="tiles"></div>
+      <h3>Time per issue and step</h3>
+      <div id="health-issues" class="table-wrap"></div>
+      <p class="muted small">Agent steps: Claude Code run time, summed over retries (×n). Gates: from the last agent activity of the phase to the merge. Queue: spec merged to the first build activity. Retries: extra spec or build runs, @claude fix rounds and job re-runs. Click an issue for its timeline.</p>
+    </section>
+
+    <section id="workflow">
+      <h2>Factory workflow</h2>
+      <p class="muted small">How one issue goes through the factory today. Click a step for what it does, when it passes and what happens otherwise. Numbers show open issues at that step now; ↺ marks a retry loop.</p>
+      <div id="workflow-filter" class="filter-row"></div>
+      <div id="workflow-flow" class="flow"></div>
+      <div id="workflow-detail" class="flow-detail" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <dialog id="token-dialog">
+    <form method="dialog" class="dialog-body">
+      <h2>GitHub token</h2>
+      <p class="small">A fine-grained personal access token for the factory repositories, with read on Actions, Contents, Issues and Pull requests, and write only where you want to merge, label, comment or re-run from here. It stays in this browser's <code>localStorage</code> and is sent only to <code>api.github.com</code>.</p>
+      <input id="token-input" type="password" autocomplete="off" placeholder="github_pat_…">
+      <p id="token-who" class="small muted"></p>
+      <ul id="token-projects" class="small project-list"></ul>
+      <div class="dialog-actions">
+        <button value="forget" id="token-forget" class="danger" type="submit">Forget token</button>
+        <button value="cancel" type="submit">Cancel</button>
+        <button value="save" class="primary" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog">
+    <form method="dialog" class="dialog-body">
+      <p id="confirm-project" class="confirm-project small"></p>
+      <h2 id="confirm-title"></h2>
+      <div id="confirm-content"></div>
+      <textarea id="confirm-text" rows="5" hidden></textarea>
+      <label id="confirm-ack-wrap" class="ack" hidden><input id="confirm-ack" type="checkbox"> <span id="confirm-ack-label"></span></label>
+      <p id="confirm-error" class="error" hidden></p>
+      <div class="dialog-actions">
+        <button value="cancel" type="submit">Cancel</button>
+        <button value="ok" id="confirm-ok" class="primary" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="add-dialog">
+    <form method="dialog" class="dialog-body">
+      <h2>Add a repository</h2>
+      <p class="small">The <code>owner/name</code> of a GitHub repository that runs the factory. It is kept in this browser only.</p>
+      <input id="add-input" type="text" autocomplete="off" spellcheck="false" placeholder="owner/name" aria-label="Repository, owner/name">
+      <p id="add-error" class="error" hidden></p>
+      <div class="dialog-actions">
+        <button value="cancel" type="submit">Cancel</button>
+        <button value="add" id="add-ok" class="primary" type="submit">Add and switch</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="issue-dialog" class="wide">
+    <div class="dialog-body">
+      <div class="dialog-head"><h2 id="issue-title"></h2><button type="button" onclick="this.closest('dialog').close()" aria-label="Close">Close</button></div>
+      <div id="issue-body"></div>
+    </div>
+  </dialog>
+
+  <script src="live-core.js?v=dev"></script>
+  <script src="projects-core.js?v=dev"></script>
+  <script src="app.js?v=dev"></script>
+</body>
+</html>

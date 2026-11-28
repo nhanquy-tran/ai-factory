@@ -31,5 +31,6 @@ jobs:
       - uses: actions/checkout@v5
       - name: actionlint
         run: |
-          docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.7 -color \
+          # Shellcheck style and info notes are ignored: the scripts split words on purpose (file lists).
+          docker run --rm -e SHELLCHECK_OPTS="-S warning" -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.7 -color \
             .github/workflows/*.yml templates/app/.github/workflows/*.yml

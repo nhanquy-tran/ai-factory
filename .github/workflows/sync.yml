@@ -38,7 +38,7 @@ jobs:
           echo "$PRS" | while read -r PR BRANCH; do
             [ -z "$PR" ] && continue
             # GitHub computes mergeability lazily after a push to main.
-            for i in 1 2 3 4 5; do
+            for _ in 1 2 3 4 5; do
               STATE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json mergeable -q .mergeable)
               [ "$STATE" != "UNKNOWN" ] && break; sleep 6
             done
