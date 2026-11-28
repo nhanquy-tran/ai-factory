@@ -1,0 +1,22 @@
+name: Fixture review
+
+# Runs the factory review at @v1 on fixture PR #1. No model key is set, so the reviewer fails by design:
+# this checks the plumbing (PR checkout, config, provider choice, prompt files, verdict status).
+on:
+  push:
+    branches: [fixture-review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  statuses: write
+
+jobs:
+  review:
+    uses: nhanquy-tran/ai-factory/.github/workflows/review.yml@v1
+    with:
+      pr: "1"
+      risk: high
+      factory_ref: v1
+    secrets: inherit
