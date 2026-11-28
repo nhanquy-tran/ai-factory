@@ -113,10 +113,13 @@ describe("workflowRefs", () => {
 describe("remoteChecks", () => {
   const { config } = loadConfig({ models: { build: { provider: "deepseek" }, review: { provider: "anthropic" } } });
 
-  it("passes a ready repo", () => {
+  it("passes a ready repo and reminds to list a new app in the control pane", () => {
     const results = remoteChecks("o/app", config, fakeGh().gh);
     expect(fails(results)).toEqual([]);
     expect(results.some((r) => /no FACTORY_TOKEN/.test(r.msg))).toBe(true);
+    expect(results.some((r) => r.level === "warn" && /o\/app is not in .*projects\.json/.test(r.msg))).toBe(true);
+    const listed = remoteChecks("nhanquy-tran/waypoint", config, fakeGh().gh);
+    expect(listed.some((r) => /projects\.json/.test(r.msg))).toBe(false);
   });
 
   it("names each missing secret and label with the fix", () => {
