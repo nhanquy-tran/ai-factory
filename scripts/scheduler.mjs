@@ -15,9 +15,9 @@ const minQueue = Number(process.env.MIN_QUEUE || 5);
 const dryRun = process.env.DRY_RUN === "1";
 const specsInActions = process.env.FC_SPEC_IN_ACTIONS === "on";
 
-const gh = (...args) => execFileSync("gh", args, { encoding: "utf8" }).trim();
+const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
 const ghJson = (...args) => JSON.parse(gh(...args) || "null");
-const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
 
 // Same lookup as the build: the change folder added by the spec commit for this issue.
 function changeFolderFor(issue) {

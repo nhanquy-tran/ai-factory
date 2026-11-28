@@ -106,7 +106,7 @@ const REQUIRED_SECRETS = (config) => {
   return [...new Set(providers.map((p) => (p === "deepseek" ? "DEEPSEEK_API_KEY" : "CLAUDE_API_KEY")))];
 };
 
-const defaultGh = (args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const defaultGh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 
 export function remoteChecks(repo, config, gh = defaultGh) {
   const out = [];

@@ -31,7 +31,7 @@ const stripAnsi = (s) => s.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9
 
 function main() {
   const { GITHUB_REPOSITORY: repo, PR: pr, HEAD_SHA: head = "" } = process.env;
-  const sh = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8" }).trim();
+  const sh = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
   const run = (cmd, args) => spawnSync(cmd, args, { encoding: "utf8", shell: process.platform === "win32" });
   const evalScript = join(dirname(fileURLToPath(import.meta.url)), "factory-eval.mjs");
 
