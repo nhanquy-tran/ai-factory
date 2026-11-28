@@ -118,6 +118,9 @@ export function remoteChecks(repo, config, gh = defaultGh) {
     return [fail(`cannot read ${repo} with gh: ${String(e.message).split("\n")[0]}`)];
   }
   out.push(ok(`${repo} is ${info.visibility.toLowerCase()}, default branch ${info.defaultBranchRef.name}`));
+  const listPath = join(CORE, "dashboard/projects.json");
+  const listed = existsSync(listPath) && JSON.parse(readFileSync(listPath, "utf8")).some((p) => p.repo.toLowerCase() === repo.toLowerCase());
+  if (!listed) out.push(warn(`${repo} is not in ${REPO} dashboard/projects.json: add it so the control pane shows it and the factory CI checks it`));
   if (info.defaultBranchRef.name !== "main") out.push(fail("default branch is not main (the callers and scheduler assume main)"));
   if (info.visibility !== "PUBLIC") out.push(warn("private repo: Actions minutes are billed; a failed payment blocks every factory run"));
 
