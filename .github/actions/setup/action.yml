@@ -3,6 +3,11 @@ description: >-
   The contract every app provides at .github/actions/setup (the reusable workflows call it in the app's
   checkout). This copy keeps actionlint happy and is the template for a new app.
 
+inputs:
+  ignore-scripts:
+    description: Pass --ignore-scripts to npm ci (the evidence workflow installs without running scripts)
+    default: "false"
+
 runs:
   using: composite
   steps:
@@ -10,4 +15,4 @@ runs:
       with:
         node-version: 22
     - shell: bash
-      run: npm ci --no-audit --no-fund
+      run: npm ci --no-audit --no-fund ${{ inputs.ignore-scripts == 'true' && '--ignore-scripts' || '' }}

@@ -39,7 +39,7 @@ features:                        # Family Guardian's extras, all off by default
 
 2. **Callers.** Copy `templates/app/.github/workflows/factory-*.yml` and add the `factory` job from `ci-factory-job.yml.snippet` to the app's `ci.yml`. Keep `@v1` and `factory_ref: v1` equal. The callers for the extras (`factory-spec.yml`, `factory-watchdog.yml`, `factory-evidence.yml`, `factory-docs.yml`, `factory-architecture.yml`, `claude.yml`) are needed only with their switch on; with the switch off they skip.
 3. **Ignore.** Add `.factory/core/` and `.factory/tmp/` to `.gitignore`. The workflows clone the factory into `.factory/core/` at run time.
-4. **Setup action.** The app provides `.github/actions/setup` (Node and `npm ci`); the workflows call it.
+4. **Setup action.** The app provides `.github/actions/setup` (Node and `npm ci`, with an `ignore-scripts` input); the workflows call it. `.github/actions/setup/action.yml` here is the template.
 5. **Overlays.** App rules for an agent go in `.factory/overlay/<role>.md` (for example the privacy rules of the domain). The prompt is the core role, then each pack's rules, then the overlay.
 6. **Desktop.** For the spec writer and the gate on the desktop, run `npm run factory:core` (clones the factory into `.factory/core/`), and keep `.claude/agents/<role>.md` as a pointer to the three files.
 7. **Secrets.** `DEEPSEEK_API_KEY` for builds, `CLAUDE_API_KEY` for reviews and the architect (and for builds when `models.build.provider` is `anthropic`). Optional `FACTORY_TOKEN` (a PAT) if pushes by the factory should start other workflows; with `spec_in_actions` it lets the spec PR start the architect and CI, and the watchdog's `@claude` request start the fixer.
