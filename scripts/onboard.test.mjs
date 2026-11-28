@@ -1,0 +1,147 @@
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import { loadConfig } from "./config.mjs";
+import { BASE_CALLERS, CORE, LIGHT_ROLES, agentStub, configYaml, detect, init, patchCi, withRef } from "./onboard.mjs";
+
+const FIXTURE = join(CORE, "test/fixtures/new-app");
+let root;
+const read = (p) => readFileSync(join(root, p), "utf8");
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "onboard-"));
+  cpSync(FIXTURE, root, { recursive: true });
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe("detect", () => {
+  it("reads a Next.js monorepo with Supabase", () => {
+    const d = detect(root);
+    expect(d.name).toBe("Pocket Planner");
+    expect(d.packs).toEqual(["nextjs-supabase"]);
+    expect(d.commands).toEqual({ check: "npm run check", build: "npm run build", typecheck: "npm run typecheck", lint_fix: "cd apps/web && npx eslint --fix ." });
+    expect(d.paths).toEqual({ migrations: "supabase/migrations", web_root: "apps/web/src", sources: ["apps"] });
+    expect(d.hasOpenspec).toBe(false);
+  });
+
+  it("reads a single Next.js app without src/ or Supabase", () => {
+    rmSync(join(root, "apps"), { recursive: true });
+    rmSync(join(root, "supabase"), { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "solo", scripts: { "check:ci": "x", build: "next build" }, dependencies: { next: "16" } }));
+    const d = detect(root);
+    expect(d.packs).toEqual(["nextjs-supabase"]);
+    expect(d.paths.web_root).toBe(".");
+    expect(d.paths.migrations).toBe("");
+    expect(d.commands.check).toBe("npm run check:ci");
+    expect(d.commands.typecheck).toBe("");
+  });
+
+  it("finds the WXT extension pack and refuses a folder without package.json", () => {
+    writeFileSync(join(root, "apps/web/package.json"), JSON.stringify({ name: "web", dependencies: { next: "16" }, devDependencies: { wxt: "0.20" } }));
+    expect(detect(root).packs).toEqual(["nextjs-supabase", "extension-wxt"]);
+    rmSync(join(root, "package.json"));
+    expect(() => detect(root)).toThrow(/no package.json/);
+  });
+});
+
+describe("configYaml", () => {
+  it("is valid YAML that the factory config loader accepts", () => {
+    const raw = parse(configYaml(detect(root)));
+    const { config, problems } = loadConfig(raw);
+    expect(problems).toEqual([]);
+    expect(raw.factory).toBe("v1");
+    expect(config.paths.web_root).toBe("apps/web/src");
+    expect(config.scheduler.enabled).toBe(false);
+    expect(config.commands.lint_fix).toBe("cd apps/web && npx eslint --fix .");
+  });
+});
+
+describe("patchCi", () => {
+  it("adds the dispatch trigger, PR read permission and the factory job", () => {
+    const { text, changed, problem } = patchCi(read(".github/workflows/ci.yml"));
+    expect(changed).toBe(true);
+    expect(problem).toBeUndefined();
+    const ci = parse(text);
+    expect(ci.on).toHaveProperty("workflow_dispatch");
+    expect(ci.permissions).toEqual({ "pull-requests": "read", contents: "read" });
+    expect(ci.jobs.factory).toEqual({ uses: "nhanquy-tran/ai-factory/.github/workflows/checks.yml@v1", with: { factory_ref: "v1" } });
+    expect(ci.jobs.check.steps).toHaveLength(3);
+  });
+
+  it("changes nothing the second time", () => {
+    const once = patchCi(read(".github/workflows/ci.yml")).text;
+    expect(patchCi(once)).toEqual({ text: once, changed: false, problem: undefined });
+  });
+
+  it("reports what it cannot place instead of guessing", () => {
+    const text = "name: CI\non: [push]\njobs:\n  a:\n    runs-on: x\nenv:\n  A: 1\n";
+    const res = patchCi(text);
+    expect(res.problem).toMatch(/workflow_dispatch trigger by hand/);
+    expect(res.problem).toMatch(/factory job by hand/);
+    expect(res.text).toBe(text);
+  });
+});
+
+describe("withRef", () => {
+  it("re-pins every factory call and factory_ref, and nothing else", () => {
+    const text = "uses: nhanquy-tran/ai-factory/.github/workflows/build.yml@v1\nfactory_ref: v1\nuses: actions/checkout@v1\n";
+    expect(withRef(text, "v2")).toBe("uses: nhanquy-tran/ai-factory/.github/workflows/build.yml@v2\nfactory_ref: v2\nuses: actions/checkout@v1\n");
+    expect(withRef(text, "v1")).toBe(text);
+  });
+});
+
+describe("init", () => {
+  it("writes everything a new app needs", () => {
+    const actions = init(root, { install: false });
+    const paths = actions.map((a) => a.path);
+    for (const f of BASE_CALLERS) expect(existsSync(join(root, ".github/workflows", f))).toBe(true);
+    for (const r of LIGHT_ROLES) expect(read(`.claude/agents/${r}.md`)).toContain(`.factory/core/packs/nextjs-supabase/rules/${r}.md`);
+    expect(existsSync(join(root, ".claude/skills/add-migration"))).toBe(true);
+    expect(existsSync(join(root, ".claude/skills/openspec-propose"))).toBe(true);
+    expect(read(".github/actions/setup/action.yml")).toMatch(/ignore-scripts/);
+    expect(read(".gitignore")).toMatch(/^\.factory\/core\/$/m);
+    expect(read(".gitignore")).toMatch(/^node_modules\/$/m);
+    expect(JSON.parse(read("package.json")).scripts["factory:core"]).toMatch(/--branch v1 https:\/\/github.com\/nhanquy-tran\/ai-factory \.factory\/core/);
+    expect(read("openspec/config.yaml")).toMatch(/Pocket Planner: Plans a family's weekly budget\./);
+    expect(read("CLAUDE.md")).toMatch(/^# Pocket Planner/);
+    expect(read("CLAUDE.md")).toMatch(/## AI factory/);
+    expect(paths).toContain(".github/workflows/ci.yml");
+    expect(actions.find((a) => a.why.includes("openspec"))).toBeTruthy();
+  });
+
+  it("is idempotent and never overwrites a file the app already has", () => {
+    writeFileSync(join(root, ".claude-keep"), "");
+    init(root, { install: false });
+    writeFileSync(join(root, ".factory/config.yml"), "factory: v1\nname: Mine\n");
+    const second = init(root, { install: false });
+    expect(second.map((a) => a.path)).toEqual(["package.json"]); // only the openspec install, skipped here
+    expect(read(".factory/config.yml")).toBe("factory: v1\nname: Mine\n");
+  });
+
+  it("writes nothing on a dry run", () => {
+    const actions = init(root, { dryRun: true, install: false });
+    expect(actions.length).toBeGreaterThan(20);
+    expect(existsSync(join(root, ".factory"))).toBe(false);
+  });
+
+  it("pins another ref and adds the callers for the chosen features", () => {
+    init(root, { ref: "v1.2.0", features: ["watchdog"], full: true, install: false });
+    expect(read(".github/workflows/factory-build.yml")).toMatch(/build\.yml@v1\.2\.0/);
+    expect(read(".github/workflows/factory-build.yml")).toMatch(/factory_ref: v1\.2\.0/);
+    expect(read(".github/workflows/factory-watchdog.yml")).toBeTruthy();
+    expect(read(".github/workflows/ci.yml")).toMatch(/checks\.yml@v1\.2\.0/);
+    const raw = parse(read(".factory/config.yml"));
+    expect(raw).toMatchObject({ factory: "v1.2.0", mode: "full", features: { watchdog: true } });
+    expect(existsSync(join(root, ".claude/agents/verifier.md"))).toBe(true);
+  });
+});
+
+describe("agentStub", () => {
+  it("names the core role, each pack and the overlay in order", () => {
+    expect(agentStub("developer", ["a", "b"])).toContain(
+      "`.factory/core/agents/developer.md`, then `.factory/core/packs/a/rules/developer.md` if it exists, then `.factory/core/packs/b/rules/developer.md` if it exists, then `.factory/overlay/developer.md` if it exists.",
+    );
+  });
+});

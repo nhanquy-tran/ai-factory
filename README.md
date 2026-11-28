@@ -4,6 +4,8 @@ Reusable GitHub workflows, gates and agent prompts that turn approved OpenSpec c
 
 Used by Family Guardian, Waypoint and Family Chores. Control pane: https://nhanquy-tran.github.io/ai-factory/ (switch between projects in the header).
 
+**Add an app:** `npx -y github:nhanquy-tran/ai-factory#v1 init`, then `setup-repo` and `doctor` ([docs/adopting.md](docs/adopting.md)).
+
 ## How it works
 
 | Stage | Reusable workflow | What it does |

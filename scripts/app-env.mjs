@@ -7,4 +7,6 @@ export const envList = (name, fallback = []) => {
 
 export const migrationsPath = () => (process.env.FC_MIGRATIONS || "supabase/migrations").replace(/\/+$/, "");
 
+export const webRoot = () => (process.env.FC_WEB_ROOT || "apps/web/src").replace(/\/+$/, "");
+
 export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
