@@ -1,0 +1,183 @@
+name: spec
+
+# Reusable spec writer in Actions (features.spec_in_actions, from Family Guardian). The router (an owner's
+# `needs-spec` label) or the scheduler (`autopilot` issues) dispatches the app's factory-spec.yml; the spec
+# writer drafts one OpenSpec change, the spec eval and the risk tier run on it, and a `spec` PR opens.
+# Merging that PR is the spec approval (spec-approved.yml). The architect reviews risky spec PRs through the
+# app's factory-architect.yml, which a PR opened with FACTORY_TOKEN starts. The spec writer uses
+# models.build.provider (FACTORY_BUILD_PROVIDER and FACTORY_SPEC_MODEL override it).
+
+on:
+  workflow_call:
+    inputs:
+      issue: { type: string, required: true }
+      factory_ref: { type: string, default: v1 }
+    secrets:
+      DEEPSEEK_API_KEY: { required: false }
+      CLAUDE_API_KEY: { required: false }
+      FACTORY_TOKEN: { required: false }
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.switch.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .factory/config.yml
+          sparse-checkout-cone-mode: false
+      - id: switch
+        run: echo "enabled=$(yq '.features.spec_in_actions // false' .factory/config.yml)" >> "$GITHUB_OUTPUT"
+
+  spec:
+    needs: config
+    if: needs.config.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ISSUE: ${{ inputs.issue }}
+      GH_TOKEN: ${{ secrets.FACTORY_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.FACTORY_TOKEN || github.token }}
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+          echo "FACTORY_CONFIG_JSON=$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+
+      - name: Provider, mode and prompt
+        id: prompts
+        env:
+          VAR_PROVIDER: ${{ vars.FACTORY_BUILD_PROVIDER }}
+          VAR_MODEL: ${{ vars.FACTORY_SPEC_MODEL }}
+        run: |
+          bash .factory/core/scripts/provider-env.sh build >> "$GITHUB_ENV"
+          echo "spec_writer=$(node .factory/core/scripts/config.mjs role-files "$FACTORY_CONFIG_JSON" spec-writer)" >> "$GITHUB_OUTPUT"
+          # The risk tier and the spec eval read the issue labels; a `full-mode` label switches the mode
+          # for this issue when features.full_mode_label is on.
+          LABELS=$(gh issue view "$ISSUE" --json labels -q '[.labels[].name] | join(",")')
+          MODE="$FC_MODE"
+          if [ "$FC_FULL_MODE_LABEL" = "on" ] && [[ ",$LABELS," == *",full-mode,"* ]]; then MODE=full; fi
+          { echo "ISSUE_LABELS=$LABELS"; echo "MODE=$MODE"; } >> "$GITHUB_ENV"
+          echo "App: $FC_NAME · mode: $MODE · core: ${{ inputs.factory_ref }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "Gate: DeepSeek budget"
+        if: env.PROVIDER == 'deepseek'
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          VAR_FLOOR: ${{ vars.FACTORY_MIN_BALANCE_USD }}
+        run: |
+          if ! OUT=$(node .factory/core/scripts/budget-check.mjs "${VAR_FLOOR:-$FC_MIN_BALANCE}"); then
+            REASON=$(echo "$OUT" | jq -r '.reason // "unknown"' 2>/dev/null || echo "unknown")
+            gh issue comment "$ISSUE" --body "Factory: spec not started, DeepSeek budget gate: ${REASON}. Top up, then remove \`on-hold\` and label \`needs-spec\`."
+            gh issue edit "$ISSUE" --remove-label needs-spec --add-label on-hold
+            exit 1
+          fi
+
+      - name: Branch
+        run: |
+          git config user.name "$FC_GIT_NAME"
+          git config user.email "factory@users.noreply.github.com"
+          git checkout -b "spec/${ISSUE}"
+          gh issue edit "$ISSUE" --remove-label needs-spec --add-label spec-in-progress
+
+      - name: Spec writer agent
+        id: agent
+        timeout-minutes: 15
+        # A timeout or action error must not discard a finished spec; the spec eval decides.
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          anthropic_api_key: ${{ env.PROVIDER == 'deepseek' && secrets.DEEPSEEK_API_KEY || secrets.CLAUDE_API_KEY }}
+          allowed_bots: github-actions
+          github_token: ${{ github.token }}
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.spec_writer }}. Factory mode: ${{ env.MODE }}.
+            Repository: ${{ github.repository }}. Issue number: ${{ env.ISSUE }}.
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(mkdir -p:*),Bash(gh issue view:*),Bash(npx openspec:*),Bash(openspec:*),Bash(node .factory/core/scripts/factory-eval.mjs:*)"
+            --disallowedTools "Edit(.factory/**),Write(.factory/**)"
+
+      - name: Transcript (spec-writer)
+        if: always() && steps.agent.outputs.execution_file != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcript-${{ inputs.issue }}-spec-writer
+          path: ${{ steps.agent.outputs.execution_file }}
+          retention-days: 30
+
+      - name: Metrics (spec-writer)
+        if: always()
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.agent.outputs.execution_file }}
+        run: bash .factory/core/scripts/post-metrics.sh spec-writer "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+
+      - name: Commit and open PR
+        id: pr
+        run: |
+          git checkout -B "spec/${ISSUE}"
+          git add -A openspec docs/decisions 2>/dev/null || git add -A openspec
+          if git diff --cached --quiet; then
+            gh issue comment "$ISSUE" --body "Factory: the spec writer produced no change. Needs a human look."
+            gh issue edit "$ISSUE" --remove-label spec-in-progress --add-label needs-human
+            exit 1
+          fi
+          TITLE=$(gh issue view "$ISSUE" --json title -q .title)
+          git commit -m "spec: ${TITLE} (#${ISSUE})"
+          git push -u origin "spec/${ISSUE}"
+          CHANGE=$(git diff --name-only HEAD~1 -- openspec/changes | sed -n 's#^openspec/changes/\([^/]*\)/.*#\1#p' | grep -v '^archive$' | head -1 || true)
+          SPEC_EVAL="fail (no change folder)"
+          if [ -n "$CHANGE" ]; then
+            ADDS_ADR=0
+            if git diff --name-only --diff-filter=A HEAD~1 -- docs/decisions | grep -q '/[0-9]\{4\}-'; then ADDS_ADR=1; fi
+            ADDS_ADR=$ADDS_ADR GITHUB_OUTPUT=/tmp/spec-eval.out node .factory/core/scripts/factory-eval.mjs spec "$CHANGE" > /tmp/spec-eval.md 2>/dev/null || true
+            SPEC_EVAL=$(sed -n 's/^result=//p' /tmp/spec-eval.out 2>/dev/null || true)
+          fi
+          RISK=$(sed -n 's/^risk=//p' /tmp/spec-eval.out 2>/dev/null || true)
+          RISK_WHY=$(sed -n 's/^- risk: high (\(.*\)): design template.*/\1/p' /tmp/spec-eval.md 2>/dev/null || true)
+          LABELS="spec"
+          case "$SPEC_EVAL" in pass*) ;; *) LABELS="spec,needs-human" ;; esac
+          if [ "$RISK" = "high" ]; then
+            gh label create risk-high --color B60205 --description "Risk tier high: architect review on the spec, two review stages on the build" > /dev/null 2>&1 || true
+            LABELS="$LABELS,risk-high"
+          fi
+          {
+            echo "Spec for #${ISSUE}."
+            echo
+            echo "Review the proposal and scenarios. **Merging this PR approves the spec** and moves the issue to \`ready\`."
+            echo
+            echo "## Evidence"
+            echo "| Gate | Result |"
+            echo "|---|---|"
+            echo "| Spec eval: structure, GIVEN/WHEN/THEN, test files named, \`openspec validate --strict\` | ${SPEC_EVAL:-not run} |"
+            if [ "$RISK" = "high" ]; then echo "| Risk tier | high: ${RISK_WHY}. The architect reviews this PR |"; else echo "| Risk tier | ${RISK:-not run}: no architect review |"; fi
+            echo "| Factory mode | ${MODE} |"
+            echo
+            cat /tmp/spec-eval.md 2>/dev/null || true
+            if git diff --name-only HEAD~1 | grep -q QUESTIONS.md; then
+              echo
+              echo "**The agent has open questions** in \`QUESTIONS.md\`. Answer on the issue, close this PR and label the issue \`needs-spec\` again."
+            fi
+          } > /tmp/body.md
+          URL=$(gh pr create --title "spec: ${TITLE} (#${ISSUE})" --body-file /tmp/body.md --label "$LABELS" --base main)
+          gh issue edit "$ISSUE" --remove-label spec-in-progress --add-label spec-review
+          echo "Spec PR: $URL (${SPEC_EVAL:-no eval}, risk ${RISK:-normal})" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Flag failure on the issue
+        if: failure() && steps.pr.outcome != 'success'
+        run: |
+          gh issue comment "$ISSUE" --body "Factory spec run failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+          gh issue edit "$ISSUE" --remove-label spec-in-progress --add-label needs-human || true

@@ -1,6 +1,8 @@
 name: router
 
-# Reusable router: the owner labels a `ready` issue `build-now` -> the app's factory-build.yml builds it.
+# Reusable router, for owner labels on issues:
+#   build-now  -> the app's factory-build.yml builds a `ready` issue
+#   needs-spec -> the app's factory-spec.yml writes its spec (only when features.spec_in_actions is on)
 # The caller passes its issues/labeled event through; the github context here is the caller's.
 
 on:
@@ -8,15 +10,35 @@ on:
 
 jobs:
   route:
-    if: github.actor == github.repository_owner && github.event.label.name == 'build-now'
+    if: github.actor == github.repository_owner && (github.event.label.name == 'build-now' || github.event.label.name == 'needs-spec')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      LABEL: ${{ github.event.label.name }}
       ISSUE: ${{ github.event.issue.number }}
       READY: ${{ contains(github.event.issue.labels.*.name, 'ready') || contains(github.event.issue.labels.*.name, 'in-review') || contains(github.event.issue.labels.*.name, 'needs-human') }}
       ON_HOLD: ${{ contains(github.event.issue.labels.*.name, 'on-hold') }}
     steps:
+      - name: Spec switch
+        if: github.event.label.name == 'needs-spec'
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: .factory/config.yml
+          sparse-checkout-cone-mode: false
       - run: |
+          if [ "$LABEL" = "needs-spec" ]; then
+            if [ "$(yq '.features.spec_in_actions // false' .factory/config.yml)" != "true" ]; then
+              echo "features.spec_in_actions is off: specs are written on the desktop"; exit 0
+            fi
+            if [ "$ON_HOLD" = "true" ]; then
+              gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --remove-label needs-spec
+              gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "Factory: this issue is \`on-hold\`, so \`needs-spec\` started nothing. Remove \`on-hold\` first."
+              exit 0
+            fi
+            gh workflow run factory-spec.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
+            echo "Dispatched the spec for #$ISSUE"
+            exit 0
+          fi
           if [ "$ON_HOLD" = "true" ] || [ "$READY" != "true" ]; then
             gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --remove-label build-now
             gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "Factory: \`build-now\` needs an approved spec (label \`ready\`) and no \`on-hold\`. Nothing was started."

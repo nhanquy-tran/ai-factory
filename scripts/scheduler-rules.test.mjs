@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dependsOn, laneOf, parseRefs, plan, queueNote } from "./scheduler-rules.mjs";
+import { coveredBy, dependsOn, laneOf, parseRefs, plan, planSpecs, queueNote, stateOf } from "./scheduler-rules.mjs";
 
 const issue = (number, { deps = [], touches = [], lane = "web" } = {}) => ({ number, deps, touches, lane });
 const none = () => false;
@@ -64,5 +64,47 @@ describe("queueNote", () => {
   it("asks for more specs below the minimum", () => {
     expect(queueNote(6, 5)).toBe("Queue: 6 approved specs waiting (minimum 5).");
     expect(queueNote(2, 5)).toMatch(/Queue low: 2 approved specs waiting, minimum 5\. Approve 3 more specs/);
+  });
+});
+
+describe("stateOf and coveredBy", () => {
+  it("treats on-hold as the state even when ready is also set, else the first lifecycle label or new", () => {
+    expect(stateOf(["bug", "ready", "on-hold", "autopilot"])).toBe("on-hold");
+    expect(stateOf(["autopilot", "spec-review"])).toBe("spec-review");
+    expect(stateOf(["autopilot"])).toBe("new");
+  });
+
+  it("finds an open or merged hand-made PR that closes the issue, and ignores factory PRs and mentions", () => {
+    const pr = (over) => ({ number: 161, headRefName: "test/154-x", state: "OPEN", body: "Closes #154", ...over });
+    expect(coveredBy(154, [pr({})])).toBe(161);
+    expect(coveredBy(154, [pr({ state: "MERGED", body: "fixes #154" })])).toBe(161);
+    expect(coveredBy(154, [pr({ headRefName: "spec/154" }), pr({ state: "CLOSED" }), pr({ body: "Follow-up to #154" }), pr({ body: "Closes #1540" })])).toBeNull();
+  });
+});
+
+describe("planSpecs", () => {
+  const ap = (number, { labels = ["autopilot"], deps = [] } = {}) => ({ number, labelNames: labels, deps });
+  const known = (...issues) => new Map(issues.map((i) => [i.number, { state: i.state || "OPEN", labelNames: i.labels || [] }]));
+
+  it("starts specs for new autopilot issues whose dependencies have approved specs", () => {
+    const byNumber = known({ number: 1, labels: ["ready"] }, { number: 2, state: "CLOSED" });
+    const d = planSpecs({ autopilot: [ap(5, { deps: [1, 2] })], byNumber });
+    expect(d).toEqual([{ number: 5, start: true, note: "spec started" }]);
+  });
+
+  it("waits for dependency specs that are not approved yet", () => {
+    const byNumber = known({ number: 3, labels: ["spec-review"] });
+    expect(planSpecs({ autopilot: [ap(6, { deps: [3, 4] })], byNumber })[0]).toEqual({ number: 6, start: false, note: "waits for specs of #3, #4" });
+  });
+
+  it("counts running builds and started specs against the parallel limit", () => {
+    const d = planSpecs({ autopilot: [ap(7), ap(8), ap(9)], byNumber: new Map(), running: 1, maxParallel: 3 });
+    expect(d.map((x) => x.note)).toEqual(["spec started", "spec started", "queued: parallel limit"]);
+  });
+
+  it("leaves issues that already have a lifecycle label, are on hold or a hand-made PR closes", () => {
+    const prs = [{ number: 40, headRefName: "fix/12", state: "OPEN", body: "Closes #12" }];
+    const autopilot = [ap(10, { labels: ["autopilot", "ready"] }), ap(11, { labels: ["autopilot", "on-hold"] }), ap(12)];
+    expect(planSpecs({ autopilot, byNumber: new Map(), prs })).toEqual([{ number: 12, start: false, note: "covered by PR #40: no factory work started" }]);
   });
 });

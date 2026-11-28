@@ -1,16 +1,19 @@
 // Factory scheduler (factory review of 28 Nov 2026, F4): starts builds for `ready` issues as soon as
 // their dependencies are merged and a lane is free, so builders never sit idle while approved specs
-// wait, and writes the "Factory state" issue with the queue depth.
-// Env: GH_TOKEN, GITHUB_REPOSITORY, MAX_PARALLEL, WEB_LANES, MIN_QUEUE, DRY_RUN.
+// wait, and writes the "Factory state" issue with the queue depth. With features.spec_in_actions
+// (FC_SPEC_IN_ACTIONS=on) it also starts specs for `autopilot` issues whose dependencies have approved specs,
+// counted against MAX_PARALLEL like builds (from Family Guardian's scheduler).
+// Env: GH_TOKEN, GITHUB_REPOSITORY, MAX_PARALLEL, WEB_LANES, MIN_QUEUE, DRY_RUN, FC_SPEC_IN_ACTIONS.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dependsOn, laneOf, parseRefs, plan, queueNote } from "./scheduler-rules.mjs";
+import { dependsOn, laneOf, parseRefs, plan, planSpecs, queueNote } from "./scheduler-rules.mjs";
 
 const repo = process.env.GITHUB_REPOSITORY;
 const maxParallel = Number(process.env.MAX_PARALLEL || 3);
 const webLanes = Number(process.env.WEB_LANES || 2);
 const minQueue = Number(process.env.MIN_QUEUE || 5);
 const dryRun = process.env.DRY_RUN === "1";
+const specsInActions = process.env.FC_SPEC_IN_ACTIONS === "on";
 
 const gh = (...args) => execFileSync("gh", args, { encoding: "utf8" }).trim();
 const ghJson = (...args) => JSON.parse(gh(...args) || "null");
@@ -60,7 +63,9 @@ const ready = open
     return { number: i.number, title: i.title, deps: dependsOn(i.body, change.proposal), ...change };
   });
 
-const decisions = plan({ ready, busy, isDone, maxParallel, webLanes });
+// Specs being written use an agent slot too (only when the factory writes specs in Actions).
+const specsRunning = specsInActions ? open.filter((i) => has(i, "needs-spec", "spec-in-progress") && !has(i, "on-hold")).length : 0;
+const decisions = plan({ ready, busy, isDone, maxParallel: maxParallel - specsRunning, webLanes });
 const actions = [];
 for (const d of decisions.filter((x) => x.start)) {
   actions.push(`#${d.number}: build dispatched`);
@@ -69,12 +74,30 @@ for (const d of decisions.filter((x) => x.start)) {
   gh("workflow", "run", "factory-build.yml", "--repo", repo, "--ref", "main", "-f", `issue=${d.number}`);
 }
 
+let specDecisions = [];
+if (specsInActions) {
+  const prs = ghJson("pr", "list", "--repo", repo, "--state", "all", "--limit", "100", "--json", "number,headRefName,state,body");
+  const autopilot = open
+    .filter((i) => has(i, "autopilot"))
+    .sort((a, b) => a.number - b.number)
+    .map((i) => ({ number: i.number, labelNames: i.labelNames, deps: dependsOn(i.body, null) }));
+  const running = busy.filter((b) => b.running).length + actions.length + specsRunning;
+  specDecisions = planSpecs({ autopilot, byNumber, prs, running, maxParallel });
+  for (const d of specDecisions.filter((x) => x.start)) {
+    actions.push(`#${d.number}: spec dispatched`);
+    if (dryRun) continue;
+    gh("issue", "edit", String(d.number), "--repo", repo, "--add-label", "needs-spec");
+    gh("workflow", "run", "factory-spec.yml", "--repo", repo, "--ref", "main", "-f", `issue=${d.number}`);
+  }
+}
+
 const waiting = decisions.filter((d) => !d.start).length;
 const row = (n, title, lane, note) => `| #${n} | ${String(title).replace(/\|/g, "/").slice(0, 60)} | ${lane} | ${note} |`;
 const body = [
   "Factory state, written by the scheduler (`factory-scheduler.yml`). Read this first in every new session.",
   "",
-  `Updated: ${new Date().toISOString()} · running builds: ${busy.filter((b) => b.running).length + actions.length} of ${maxParallel} · web lanes: ${webLanes}`,
+  `Updated: ${new Date().toISOString()} · running builds: ${busy.filter((b) => b.running).length + decisions.filter((d) => d.start).length} of ${maxParallel} · web lanes: ${webLanes}` +
+    (specsInActions ? ` · specs: ${specsRunning + specDecisions.filter((d) => d.start).length}` : ""),
   "",
   queueNote(waiting, minQueue),
   "",
@@ -82,7 +105,8 @@ const body = [
   "|---|---|---|---|",
   ...busy.map((b) => row(b.number, byNumber.get(b.number).title, b.lane, b.running ? "building" : "waiting for the gate")),
   ...ready.map((r) => row(r.number, r.title, r.lane, decisions.find((d) => d.number === r.number).note)),
-  ...(busy.length || ready.length ? [] : ["| - | nothing building or ready | | |"]),
+  ...specDecisions.map((d) => row(d.number, byNumber.get(d.number).title, "spec", d.note)),
+  ...(busy.length || ready.length || specDecisions.length ? [] : ["| - | nothing building or ready | | |"]),
   "",
   "## Actions this run",
   ...(actions.length ? actions.map((a) => `- ${a}`) : ["- none"]),

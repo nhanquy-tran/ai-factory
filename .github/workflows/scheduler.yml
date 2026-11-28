@@ -3,7 +3,8 @@ name: scheduler
 # Reusable scheduler: starts builds for `ready` issues when their dependencies are merged and a lane is free
 # (database 1, shared 1, web scheduler.web_lanes), at most scheduler.max_parallel at once, and writes the
 # "Factory state" issue with the queue depth. It also deletes phantom CI runs. scheduler.enabled: false in
-# the app config, or the repo variable FACTORY_SCHEDULER=off, turns it off.
+# the app config, or the repo variable FACTORY_SCHEDULER=off, turns it off. With features.spec_in_actions it
+# starts specs for `autopilot` issues too; with features.watchdog it revives missed cron slots.
 
 on:
   workflow_call:
@@ -45,3 +46,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
         run: bash .factory/core/scripts/clean-ci-noise.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Revive missed schedules
+        if: always() && env.FC_WATCHDOG == 'on'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: node .factory/core/scripts/revive-schedules.mjs factory-scheduler.yml | tee -a "$GITHUB_STEP_SUMMARY"

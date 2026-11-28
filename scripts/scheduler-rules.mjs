@@ -72,3 +72,47 @@ export function queueNote(readyCount, minQueue = 5) {
     ? `Queue: ${readyCount} approved specs waiting (minimum ${minQueue}).`
     : `**Queue low: ${readyCount} approved specs waiting, minimum ${minQueue}. Approve ${minQueue - readyCount} more specs so builds do not stop.**`;
 }
+
+// Spec starting for `autopilot` issues (features.spec_in_actions, from FG ADR 0017). on-hold comes first:
+// an issue on hold is never started, whatever else it is labelled.
+export const STATE_LABELS = ["on-hold", "needs-spec", "spec-in-progress", "spec-review", "ready", "build-now", "in-progress", "in-review", "needs-human"];
+
+export function stateOf(labelNames) {
+  return STATE_LABELS.find((l) => labelNames.includes(l)) || "new";
+}
+
+// An issue that a hand-made PR already closes must not get factory work as well (FG #154-#157 were specified twice).
+export function coveredBy(issue, prs) {
+  const closes = new RegExp(String.raw`\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#${issue}\b`, "i");
+  const pr = prs.find(
+    (p) => ["OPEN", "MERGED"].includes(p.state) && !/^(factory|spec)\//.test(p.headRefName) && closes.test(p.body || ""),
+  );
+  return pr ? pr.number : null;
+}
+
+// A dependency's spec is approved once it is merged (issue closed) or its issue is ready or later.
+export const specApproved = (issue) => issue?.state === "CLOSED" || ["ready", "build-now", "in-progress", "in-review"].some((l) => issue?.labelNames.includes(l));
+
+// Decides which new `autopilot` issues (oldest first, each { number, labelNames, deps }) get `needs-spec` now.
+// `running` is the agent jobs already running (builds and specs); a started spec counts against maxParallel.
+export function planSpecs({ autopilot, byNumber, prs = [], running = 0, maxParallel = 3 }) {
+  const decisions = [];
+  let active = running;
+  for (const issue of autopilot) {
+    if (stateOf(issue.labelNames) !== "new") continue;
+    const covering = coveredBy(issue.number, prs);
+    const waiting = issue.deps.filter((d) => !specApproved(byNumber.get(d)));
+    let start = false;
+    let note;
+    if (covering) note = `covered by PR #${covering}: no factory work started`;
+    else if (waiting.length) note = `waits for specs of ${waiting.map((d) => `#${d}`).join(", ")}`;
+    else if (active >= maxParallel) note = "queued: parallel limit";
+    else {
+      start = true;
+      active++;
+      note = "spec started";
+    }
+    decisions.push({ number: issue.number, start, note });
+  }
+  return decisions;
+}
