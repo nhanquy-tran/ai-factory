@@ -1,0 +1,6 @@
+factory: v1
+name: Factory fixture
+packs: [nextjs-supabase]
+mode: light
+risk: { sensitive: [notes] }
+scheduler: { enabled: true }

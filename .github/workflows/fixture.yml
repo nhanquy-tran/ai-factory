@@ -1,0 +1,27 @@
+name: Fixture
+
+# Proves the factory's reusable workflows at @v1 on a minimal app (no secrets needed).
+on:
+  push:
+    branches: [fixture]
+  pull_request:
+    branches: [fixture]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+  actions: write
+
+jobs:
+  factory:
+    uses: nhanquy-tran/ai-factory/.github/workflows/checks.yml@v1
+    with:
+      factory_ref: v1
+  scheduler-dry-run:
+    if: github.event_name != 'pull_request'
+    uses: nhanquy-tran/ai-factory/.github/workflows/scheduler.yml@v1
+    with:
+      dry_run: true
+      factory_ref: v1

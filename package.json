@@ -1,0 +1,13 @@
+{
+  "name": "factory-fixture",
+  "private": true,
+  "scripts": {
+    "check": "node -e \"console.log('check ok')\"",
+    "check:ci": "node -e \"console.log('check ok')\"",
+    "typecheck": "node -e \"console.log('typecheck ok')\"",
+    "build": "node -e \"console.log('build ok')\""
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.1.0"
+  }
+}
