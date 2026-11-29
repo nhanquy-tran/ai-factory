@@ -91,6 +91,12 @@ describe("localChecks", () => {
     expect(f).toMatch(/does not ignore \.factory\/core/);
   });
 
+  it("does not warn about migrations in an app without Supabase", () => {
+    onboarded();
+    rmSync(join(root, "supabase"), { recursive: true });
+    expect(localChecks(root).some((r) => /migrations/.test(r.msg))).toBe(false);
+  });
+
   it("only warns about optional callers", () => {
     onboarded();
     rmSync(join(root, ".github/workflows/factory-sync.yml"));
