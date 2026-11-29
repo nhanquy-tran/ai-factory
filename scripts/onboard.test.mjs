@@ -38,6 +38,13 @@ describe("detect", () => {
     expect(d.commands.typecheck).toBe("");
   });
 
+  it("chains typecheck, lint and test when the app has no check script", () => {
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "solo", scripts: { typecheck: "tsc", lint: "eslint", test: "vitest run", build: "next build" }, dependencies: { next: "16" } }));
+    expect(detect(root).commands.check).toBe("npm run typecheck && npm run lint && npm run test");
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "solo", scripts: { test: "vitest run" } }));
+    expect(detect(root).commands.check).toBe("npm run test");
+  });
+
   it("finds the WXT extension pack and refuses a folder without package.json", () => {
     writeFileSync(join(root, "apps/web/package.json"), JSON.stringify({ name: "web", dependencies: { next: "16" }, devDependencies: { wxt: "0.20" } }));
     expect(detect(root).packs).toEqual(["nextjs-supabase", "extension-wxt"]);

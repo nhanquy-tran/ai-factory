@@ -74,7 +74,8 @@ export function detect(root) {
   if (all.some((w) => deps(w.pkg).wxt)) packs.push("extension-wxt");
 
   const run = (name) => (scripts[name] ? `npm run ${name}` : "");
-  const check = run("check:ci") || run("check") || run("test") || "npm test";
+  // Without a check script, chain what exists so the build gate is never tests alone.
+  const check = run("check:ci") || run("check") || ["typecheck", "lint", "test"].map(run).filter(Boolean).join(" && ") || "npm test";
   const eslintDir = webDir === "." ? "" : `cd ${webDir.replace(/\\/g, "/")} && `;
   return {
     name: titleCase(pkg.name || root.split(/[\\/]/).pop()),

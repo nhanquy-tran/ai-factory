@@ -62,7 +62,7 @@ export function localChecks(root) {
   if (config.packs.includes("nextjs-supabase")) {
     const appDir = join(root, config.paths.web_root, "app");
     if (!existsSync(appDir)) out.push(fail(`paths.web_root is ${config.paths.web_root}, but ${config.paths.web_root}/app does not exist (the wiring check reads it)`));
-    if (config.paths.migrations && !existsSync(join(root, config.paths.migrations))) out.push(warn(`paths.migrations ${config.paths.migrations} does not exist yet`));
+    if (config.paths.migrations && existsSync(join(root, "supabase")) && !existsSync(join(root, config.paths.migrations))) out.push(warn(`paths.migrations ${config.paths.migrations} does not exist yet`));
   }
 
   const wf = (f) => join(root, ".github/workflows", f);
