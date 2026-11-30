@@ -1,5 +1,6 @@
 [
   { "name": "Family Guardian", "repo": "nhanquy-tran/family-guardian", "colour": "#2457d6" },
   { "name": "Waypoint", "repo": "nhanquy-tran/waypoint", "colour": "#2f8f6b" },
-  { "name": "Family Chores", "repo": "nhanquy-tran/family-chores", "colour": "#b0602c" }
+  { "name": "Family Chores", "repo": "nhanquy-tran/family-chores", "colour": "#b0602c" },
+  { "name": "PulsePath", "repo": "nhanquy-tran/pulsepath", "colour": "#0f7b6c" }
 ]
