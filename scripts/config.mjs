@@ -30,6 +30,8 @@ export const DEFAULTS = {
   },
   // Extra Bash allowlist entries for the agents, e.g. Bash(./gradlew:*).
   tools: { allow: [] },
+  // Agent step timeouts in minutes. Gradle apps need more: each test run compiles modules.
+  timeouts: { test_writer: 15, developer: 25, debugger: 15, verdict: 10, verifier: 10 },
   risk: { sensitive: [] },
   models: {
     build: { provider: "deepseek", model: "deepseek-v4-pro", min_balance_usd: 5 },
@@ -152,6 +154,11 @@ export function envLines(config, repoName = "") {
     FC_TEST_NO_RUN: c.tests.no_run,
     FC_TOOLS_EXTRA: extraTools(c),
     FC_AGENT_COMMANDS: agentCommands(c),
+    FC_TIMEOUT_TEST_WRITER: String(c.timeouts.test_writer),
+    FC_TIMEOUT_DEVELOPER: String(c.timeouts.developer),
+    FC_TIMEOUT_DEBUGGER: String(c.timeouts.debugger),
+    FC_TIMEOUT_VERDICT: String(c.timeouts.verdict),
+    FC_TIMEOUT_VERIFIER: String(c.timeouts.verifier),
     FC_BUILD_PROVIDER: c.models.build.provider,
     FC_BUILD_MODEL: c.models.build.model,
     FC_MIN_BALANCE: String(c.models.build.min_balance_usd),

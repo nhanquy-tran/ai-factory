@@ -25,3 +25,6 @@ runs:
         if [ -z "${ANDROID_HOME:-}" ]; then echo "ANDROID_HOME is not set: run on a runner with the Android SDK (ubuntu-latest)"; exit 1; fi
         chmod +x ./gradlew
         if [ -f package-lock.json ]; then npm ci --no-audit --no-fund ${{ inputs.ignore-scripts == 'true' && '--ignore-scripts' || '' }}; fi
+    - name: Warm up Gradle (daemon and compiled modules for the agents' test runs)
+      shell: bash
+      run: ./gradlew --console=plain -q compileDebugUnitTestKotlin testClasses || echo "::warning::Gradle warm-up failed; agents compile on their first test run"

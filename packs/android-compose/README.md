@@ -24,6 +24,7 @@ tests:
   no_run: "No test files found|No tests found for given includes|e: .*Expecting"
 tools:
   allow: ["Bash(./gradlew:*)"]
+timeouts: { test_writer: 35, developer: 50, debugger: 30, verdict: 15, verifier: 15 }   # Gradle compiles on every test run
 paths:
   web_root: app/src/main
   sources: [app]
