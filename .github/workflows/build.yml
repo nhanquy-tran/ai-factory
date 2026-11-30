@@ -50,7 +50,7 @@ jobs:
     needs: select
     if: needs.select.outputs.issues != '[]' && needs.select.outputs.issues != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150   # agent steps have their own limits (timeouts.* in .factory/config.yml)
     strategy:
       max-parallel: 1
       fail-fast: false
@@ -156,7 +156,7 @@ jobs:
 
       - name: Test writer agent
         id: test_writer
-        timeout-minutes: 15
+        timeout-minutes: ${{ fromJSON(env.FC_TIMEOUT_TEST_WRITER || '15') }}
         continue-on-error: true
         uses: anthropics/claude-code-action@v1
         env:
@@ -251,7 +251,7 @@ jobs:
 
       - name: Developer agent
         id: developer
-        timeout-minutes: 25
+        timeout-minutes: ${{ fromJSON(env.FC_TIMEOUT_DEVELOPER || '25') }}
         continue-on-error: true
         uses: anthropics/claude-code-action@v1
         env:
@@ -333,7 +333,7 @@ jobs:
 
       - name: Debugger agent
         id: debugger
-        timeout-minutes: 15
+        timeout-minutes: ${{ fromJSON(env.FC_TIMEOUT_DEBUGGER || '15') }}
         if: >-
           always() && steps.tests.outcome == 'success' && steps.guard.outputs.result == 'pass' &&
           (steps.green.outputs.result != 'pass' || steps.gate.outputs.result != 'pass')
@@ -414,7 +414,7 @@ jobs:
       # nothing but NOTES.md, so the hidden gate stays meaningful; the desktop gate acts on the verdict.
       - name: Hidden test verdict (debugger)
         id: hidden_verdict
-        timeout-minutes: 10
+        timeout-minutes: ${{ fromJSON(env.FC_TIMEOUT_VERDICT || '10') }}
         if: always() && env.MODE == 'full' && startsWith(steps.hidden.outputs.result, 'fail (hidden')
         continue-on-error: true
         uses: anthropics/claude-code-action@v1
@@ -463,7 +463,7 @@ jobs:
       # OpenSpec verify: completeness, correctness, coherence against the change and the specs.
       - name: Verifier agent
         id: verifier
-        timeout-minutes: 10
+        timeout-minutes: ${{ fromJSON(env.FC_TIMEOUT_VERIFIER || '10') }}
         if: always() && steps.tests.outcome == 'success' && env.MODE == 'full'
         continue-on-error: true
         uses: anthropics/claude-code-action@v1

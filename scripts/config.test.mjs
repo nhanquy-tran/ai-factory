@@ -105,6 +105,16 @@ describe("tests and tools", () => {
     expect(env.FC_AGENT_COMMANDS).toContain("`app/src/test/kotlin/acceptance/<change>/*Test.kt`");
   });
 
+  it("keeps today's agent timeouts by default and lets an app raise them", () => {
+    const defaults = envOf({});
+    expect([defaults.FC_TIMEOUT_TEST_WRITER, defaults.FC_TIMEOUT_DEVELOPER, defaults.FC_TIMEOUT_DEBUGGER, defaults.FC_TIMEOUT_VERDICT, defaults.FC_TIMEOUT_VERIFIER])
+      .toEqual(["15", "25", "15", "10", "10"]);
+    const gradle = envOf({ timeouts: { test_writer: 35, developer: 50 } });
+    expect(gradle.FC_TIMEOUT_TEST_WRITER).toBe("35");
+    expect(gradle.FC_TIMEOUT_DEVELOPER).toBe("50");
+    expect(gradle.FC_TIMEOUT_DEBUGGER).toBe("15");
+  });
+
   it("keeps an explicit pattern", () => {
     expect(envOf({ tests: { glob: ["**/*_test.py"], pattern: "_test\\.py$" } }).FC_TEST_PATTERN).toBe("_test\\.py$");
   });

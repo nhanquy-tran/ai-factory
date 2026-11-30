@@ -164,6 +164,8 @@ export function configYaml(d, ref = "v1") {
           ...Object.entries(d.tests).map(([k, v]) => `  ${k}: ${Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(v)}`),
           "tools:",
           `  allow: [${d.tools.allow.map((x) => JSON.stringify(x)).join(", ")}]`,
+          "# Gradle compiles modules on every test run; give the agents more time than the npm defaults (15, 25, 15, 10, 10).",
+          "timeouts: { test_writer: 35, developer: 50, debugger: 30, verdict: 15, verifier: 15 }",
         ]
       : []),
     "risk:",
