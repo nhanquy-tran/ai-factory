@@ -168,8 +168,9 @@ describe("Gradle (Android) app", () => {
     expect(problems).toEqual([]);
     expect(config.packs).toEqual(["android-compose"]);
     expect(config.commands.check).toBe("./gradlew check");
-    expect(config.tests).toMatchObject({ run: "bash .factory/core/packs/android-compose/gradle-test.sh", glob: ["**/src/test/**/*Test.kt"], acceptance_dir: "app/src/test/kotlin/acceptance" });
+    expect(config.tests).toMatchObject({ run: "bash .factory/core/packs/android-compose/gradle-test.sh", glob: ["**/src/test/**/*.kt"], acceptance_dir: "app/src/test/kotlin/acceptance" });
     expect(new RegExp(config.tests.pattern).test("app/src/test/kotlin/com/example/pulse/ExampleTest.kt")).toBe(true);
+    expect(new RegExp(config.tests.pattern).test("app/src/test/kotlin/com/example/pulse/FakeHealthSource.kt")).toBe(true); // fakes are the test writer's too
     expect(config.tools.allow).toEqual(["Bash(./gradlew:*)"]);
     expect(config.paths.migrations).toBe("supabase/migrations"); // default, unused: no such folder
   });

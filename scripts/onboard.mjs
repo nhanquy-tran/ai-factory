@@ -63,7 +63,7 @@ export const isGradle = (root) => GRADLE_FILES.some((f) => existsSync(join(root,
 // The test settings a Gradle (Android) app needs; the npm defaults live in config.mjs.
 export const GRADLE_TESTS = {
   run: "bash .factory/core/packs/android-compose/gradle-test.sh",
-  glob: ["**/src/test/**/*Test.kt"],
+  glob: ["**/src/test/**/*.kt"],
   acceptance_dir: "app/src/test/kotlin/acceptance",
   acceptance_glob: "*Test.kt",
   no_run: "No test files found|No tests found for given includes|e: .*Expecting",

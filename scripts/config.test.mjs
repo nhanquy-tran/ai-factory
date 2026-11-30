@@ -122,6 +122,10 @@ describe("tests and tools", () => {
       "tests.glob must be a non-empty list",
       "tools.allow must be a list of allowlist entries without commas or quotes, e.g. Bash(./gradlew:*)",
     ]);
+    expect(loadConfig({ tests: { run: 'bash "x", y', glob: ["a,b"] } }).problems).toEqual([
+      "tests.run must not contain commas or double quotes (it goes into the agents' allowlist)",
+      "tests.glob entries must be text without commas or quotes",
+    ]);
   });
 });
 

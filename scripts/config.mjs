@@ -89,10 +89,12 @@ export function loadConfig(raw) {
     if (typeof config.tests[k] !== "string" || /[\n\r]/.test(config.tests[k])) problems.push(`tests.${k} must be one line of text`);
   }
   if (!config.tests.run) problems.push("tests.run is empty: the red and green gates cannot run the tests");
+  else if (/[,"]/.test(config.tests.run)) problems.push("tests.run must not contain commas or double quotes (it goes into the agents' allowlist)");
   for (const k of ["pattern", "no_run"]) {
     try { new RegExp(config.tests[k]); } catch { problems.push(`tests.${k} is not a valid regular expression`); }
   }
   if (!Array.isArray(config.tests.glob) || !config.tests.glob.length) problems.push("tests.glob must be a non-empty list");
+  else if (config.tests.glob.some((g) => typeof g !== "string" || /[,"\n\r]/.test(g))) problems.push("tests.glob entries must be text without commas or quotes");
   if (!Array.isArray(config.tools.allow) || config.tools.allow.some((t) => typeof t !== "string" || /[,"\n\r]/.test(t))) {
     problems.push("tools.allow must be a list of allowlist entries without commas or quotes, e.g. Bash(./gradlew:*)");
   }

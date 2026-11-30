@@ -3,7 +3,7 @@
 #   bash .factory/core/packs/android-compose/gradle-test.sh <test file or folder>...
 # Each file becomes a --tests filter (package + top-level classes) on its module's unit test task:
 # testDebugUnitTest for an Android module, test for a plain Kotlin module (FC_GRADLE_TEST_TASK overrides).
-# Only src/test/ (JVM) tests run; src/androidTest/ needs a device and is never run here.
+# Only src/test/ (JVM) JUnit tests run (files with @Test); src/androidTest/ needs a device and is never run here.
 set -euo pipefail
 
 files=()
@@ -24,8 +24,9 @@ for f in "${files[@]+"${files[@]}"}"; do
   case "$path" in */src/test/*) ;; *) continue ;; esac
   module_dir="${path%%/src/test/*}"
   module_dir="${module_dir#/}"
+  grep -q '@Test' "$f" || continue   # fakes and fixtures next to the tests
   if [ -n "${FC_GRADLE_TEST_TASK:-}" ]; then task="$FC_GRADLE_TEST_TASK"
-  elif grep -qs "android" "${module_dir:-.}/build.gradle.kts" "${module_dir:-.}/build.gradle"; then task="testDebugUnitTest"
+  elif grep -qsE 'com\.android\.(application|library)|android\.(application|library)|^android[[:space:]]*\{' "${module_dir:-.}/build.gradle.kts" "${module_dir:-.}/build.gradle"; then task="testDebugUnitTest"
   else task="test"; fi
   target="${module_dir:+:${module_dir//\//:}}:$task"
   pkg=$(grep -m1 -E '^package[[:space:]]+' "$f" | awk '{print $2}' | tr -d ';' || true)

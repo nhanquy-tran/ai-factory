@@ -54,7 +54,12 @@ describe("factory-eval coverage", () => {
 
 describe("namedTestFiles", () => {
   it("finds test paths in prose with the default and a Kotlin pattern", async () => {
-    const { namedTestFiles } = await import("./app-env.mjs");
+    const { namedTestFiles, testPattern } = await import("./app-env.mjs");
+    const saved = process.env.FC_TEST_PATTERN;
+    delete process.env.FC_TEST_PATTERN;
+    expect(testPattern().test("src/latest.ts")).toBe(false);
+    expect(testPattern().test("src/x.test.ts")).toBe(true);
+    if (saved !== undefined) process.env.FC_TEST_PATTERN = saved;
     expect(namedTestFiles("1.1 Write `apps/web/src/lib/x.test.ts`. Then x.spec.tsx.")).toEqual(["apps/web/src/lib/x.test.ts", "x.spec.tsx"]);
     expect(namedTestFiles("Write app/src/test/kotlin/RoadmapTest.kt and app/src/main/kotlin/Roadmap.kt", /(^|\/)src\/test\/(.*\/)?[^/]*Test\.kt$/)).toEqual(["app/src/test/kotlin/RoadmapTest.kt"]);
   });

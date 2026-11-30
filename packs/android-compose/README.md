@@ -18,7 +18,7 @@ commands:
   typecheck: ./gradlew compileDebugKotlin
 tests:
   run: bash .factory/core/packs/android-compose/gradle-test.sh
-  glob: ["**/src/test/**/*Test.kt"]
+  glob: ["**/src/test/**/*.kt"]
   acceptance_dir: app/src/test/kotlin/acceptance   # hidden tests must sit in a source set Gradle compiles
   acceptance_glob: "*Test.kt"
   no_run: "No test files found|No tests found for given includes|e: .*Expecting"

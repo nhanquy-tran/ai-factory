@@ -199,7 +199,7 @@ jobs:
           CHANGE="${{ steps.change.outputs.name }}"
           DIR="$FC_ACCEPTANCE_DIR/$CHANGE"
           if [ -d "$DIR" ] && ls "$DIR"/$FC_ACCEPTANCE_GLOB > /dev/null 2>&1; then
-            if $FC_TEST_RUN "$DIR" > /tmp/hidden-red.log 2>&1; then echo "result=fail (acceptance tests pass without the implementation)" >> "$GITHUB_OUTPUT"
+            if ${FC_TEST_RUN:-npx vitest run} "$DIR" > /tmp/hidden-red.log 2>&1; then echo "result=fail (acceptance tests pass without the implementation)" >> "$GITHUB_OUTPUT"
             else echo "result=pass" >> "$GITHUB_OUTPUT"; fi
             mkdir -p /tmp/acceptance && cp -r "$DIR" /tmp/acceptance/ && rm -rf "$DIR"
             echo "count=$(find "/tmp/acceptance/$CHANGE" -name "$FC_ACCEPTANCE_GLOB" | wc -l)" >> "$GITHUB_OUTPUT"
@@ -223,7 +223,7 @@ jobs:
         run: |
           FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
           if [ -z "${FILES// }" ]; then R="fail (no unit test files)"
-          elif $FC_TEST_RUN $FILES > /tmp/red.log 2>&1; then R="fail (tests already pass without the implementation)"
+          elif ${FC_TEST_RUN:-npx vitest run} $FILES > /tmp/red.log 2>&1; then R="fail (tests already pass without the implementation)"
           elif grep -qE "$FC_TEST_NO_RUN" /tmp/red.log; then R="fail (tests do not run, see the run log)"; cat /tmp/red.log
           else R="pass (tests fail before implementation)"; fi
           echo "result=$R" >> "$GITHUB_OUTPUT"
@@ -325,7 +325,7 @@ jobs:
         run: |
           FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
           if [ -z "${FILES// }" ]; then R="fail (no unit test files)"
-          elif $FC_TEST_RUN $FILES > /tmp/green.log 2>&1; then R="pass"
+          elif ${FC_TEST_RUN:-npx vitest run} $FILES > /tmp/green.log 2>&1; then R="pass"
           else R="fail (see the run log)"; tail -n 40 /tmp/green.log; fi
           echo "result=$R" >> "$GITHUB_OUTPUT"
           # Agents may only read inside the workspace; .factory/tmp/ is git-ignored.
@@ -385,7 +385,7 @@ jobs:
           done < /tmp/test-files.txt
           PROTECTED=$(git diff --cached --name-status "${{ steps.tests.outputs.sha }}" | node .factory/core/scripts/protected-paths.mjs || true)
           FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
-          if $FC_TEST_RUN $FILES > /tmp/green.log 2>&1; then G="pass"; else G="fail (after debugging)"; tail -n 40 /tmp/green.log; fi
+          if ${FC_TEST_RUN:-npx vitest run} $FILES > /tmp/green.log 2>&1; then G="pass"; else G="fail (after debugging)"; tail -n 40 /tmp/green.log; fi
           if (eval "$FC_CHECK") > /tmp/check.log 2>&1 && bash .factory/core/scripts/pack-gates.sh >> /tmp/check.log 2>&1 && (eval "$FC_BUILD") > /tmp/build.log 2>&1; then C="pass"; else C="fail (after debugging)"; fi
           tail -n 40 /tmp/check.log /tmp/build.log > /tmp/gate-tail.txt 2>/dev/null || true
           node .factory/core/scripts/coverage-table.mjs > /tmp/coverage.md 2>/dev/null || rm -f /tmp/coverage.md
@@ -402,7 +402,7 @@ jobs:
           CHANGE="${{ steps.change.outputs.name }}"
           if [ -d "/tmp/acceptance/$CHANGE" ]; then
             mkdir -p "$FC_ACCEPTANCE_DIR" && cp -r "/tmp/acceptance/$CHANGE" "$FC_ACCEPTANCE_DIR/"
-            if $FC_TEST_RUN "$FC_ACCEPTANCE_DIR/$CHANGE" > /tmp/hidden.log 2>&1; then R="pass (${{ steps.hidden_red.outputs.count }} hidden tests)"
+            if ${FC_TEST_RUN:-npx vitest run} "$FC_ACCEPTANCE_DIR/$CHANGE" > /tmp/hidden.log 2>&1; then R="pass (${{ steps.hidden_red.outputs.count }} hidden tests)"
             else R="fail (hidden acceptance tests fail, see the run log)"; tail -n 40 /tmp/hidden.log; fi
           else R="fail (no acceptance tests)"; fi
           mkdir -p .factory/tmp && cp /tmp/hidden.log .factory/tmp/ 2>/dev/null || true
