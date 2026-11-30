@@ -21,20 +21,20 @@ describe("normaliseRepo", () => {
 
 describe("mergeProjects", () => {
   it("lists the shipped projects in order", () => {
-    expect(core.mergeProjects(shipped, [], null).map((p) => p.name)).toEqual(["Family Guardian", "Waypoint", "Family Chores"]);
+    expect(core.mergeProjects(shipped, [], null).map((p) => p.name)).toEqual(["Family Guardian", "Waypoint", "Family Chores", "PulsePath"]);
   });
 
   it("appends the viewer's projects, marked as added, without duplicates", () => {
     const list = core.mergeProjects(shipped, [{ name: "Mine", repo: "me/mine" }, { repo: "NHANQUY-TRAN/waypoint" }], null);
-    expect(list.map((p) => p.repo)).toEqual(["nhanquy-tran/family-guardian", "nhanquy-tran/waypoint", "nhanquy-tran/family-chores", "me/mine"]);
-    expect(list[3]).toMatchObject({ name: "Mine", added: true });
-    expect(list[3].colour).toMatch(/^#/);
+    expect(list.map((p) => p.repo)).toEqual(["nhanquy-tran/family-guardian", "nhanquy-tran/waypoint", "nhanquy-tran/family-chores", "nhanquy-tran/pulsepath", "me/mine"]);
+    expect(list[4]).toMatchObject({ name: "Mine", added: true });
+    expect(list[4].colour).toMatch(/^#/);
   });
 
   it("adds a repo that only came from the link, without storing it", () => {
     const list = core.mergeProjects(shipped, [], "other/app");
     expect(list.at(-1)).toMatchObject({ repo: "other/app", name: "app", fromUrl: true });
-    expect(core.mergeProjects(shipped, [], "nhanquy-tran/waypoint")).toHaveLength(3);
+    expect(core.mergeProjects(shipped, [], "nhanquy-tran/waypoint")).toHaveLength(4);
   });
 
   it("drops entries with a broken repo or colour", () => {
