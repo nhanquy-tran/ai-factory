@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { loadConfig } from "./config.mjs";
-import { BASE_CALLERS, CORE, FEATURE_CALLERS, LABELS, LIGHT_ROLES, REPO } from "./onboard.mjs";
+import { DEFAULTS, loadConfig } from "./config.mjs";
+import { BASE_CALLERS, CORE, FEATURE_CALLERS, GRADLE_TESTS, LABELS, LIGHT_ROLES, REPO } from "./onboard.mjs";
 
 const ok = (msg) => ({ level: "ok", msg });
 const warn = (msg) => ({ level: "warn", msg });
@@ -63,6 +63,13 @@ export function localChecks(root) {
     const appDir = join(root, config.paths.web_root, "app");
     if (!existsSync(appDir)) out.push(fail(`paths.web_root is ${config.paths.web_root}, but ${config.paths.web_root}/app does not exist (the wiring check reads it)`));
     if (config.paths.migrations && existsSync(join(root, "supabase")) && !existsSync(join(root, config.paths.migrations))) out.push(warn(`paths.migrations ${config.paths.migrations} does not exist yet`));
+  }
+
+  if (config.packs.includes("android-compose")) {
+    if (!existsSync(join(root, "gradlew"))) out.push(fail("gradlew is missing: the gates run ./gradlew (commit the Gradle wrapper)"));
+    if (config.tests.run === DEFAULTS.tests.run) out.push(fail(`tests.run is the Vitest default in a Gradle app: set tests.run to ${GRADLE_TESTS.run} and tests.glob (packs/android-compose/README.md)`));
+    const setupFile = join(root, ".github/actions/setup/action.yml");
+    if (existsSync(setupFile) && !/setup-java/.test(readFileSync(setupFile, "utf8"))) out.push(warn("the setup action installs no JDK: use packs/android-compose/setup-action.yml"));
   }
 
   const wf = (f) => join(root, ".github/workflows", f);

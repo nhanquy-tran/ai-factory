@@ -57,10 +57,55 @@ function workspaceDirs(root, pkg) {
 
 const deps = (pkg) => ({ ...pkg.dependencies, ...pkg.devDependencies });
 
-// Reads package.json files and folders; never runs anything.
-export function detect(root) {
+const GRADLE_FILES = ["settings.gradle.kts", "settings.gradle", "gradlew"];
+export const isGradle = (root) => GRADLE_FILES.some((f) => existsSync(join(root, f)));
+
+// The test settings a Gradle (Android) app needs; the npm defaults live in config.mjs.
+export const GRADLE_TESTS = {
+  run: "bash .factory/core/packs/android-compose/gradle-test.sh",
+  glob: ["**/src/test/**/*Test.kt"],
+  acceptance_dir: "app/src/test/kotlin/acceptance",
+  acceptance_glob: "*Test.kt",
+  no_run: "No test files found|No tests found for given includes|e: .*Expecting",
+};
+
+// Reads settings.gradle(.kts) and folders; never runs Gradle.
+function detectGradle(root) {
+  const settingsFile = ["settings.gradle.kts", "settings.gradle"].map((f) => join(root, f)).find(existsSync);
+  const settings = settingsFile ? readFileSync(settingsFile, "utf8") : "";
+  const name = /rootProject\.name\s*=\s*["']([^"']+)["']/.exec(settings)?.[1] ?? root.split(/[\\/]/).pop();
+  const includes = [...settings.matchAll(/^\s*include\s*\(?([^)\n]*)/gm)].map((m) => m[1]).join(" ");
+  const modules = [...includes.matchAll(/["']:([\w.-]+)/g)].map((m) => m[1]);
   const pkgPath = join(root, "package.json");
-  if (!existsSync(pkgPath)) throw new Error(`no package.json in ${root}: the factory supports npm projects`);
+  const pkg = existsSync(pkgPath) ? readJson(pkgPath) : {};
+  return {
+    kind: "gradle",
+    name: titleCase(name),
+    description: pkg.description ?? "",
+    packs: ["android-compose"],
+    commands: { check: "./gradlew check", build: "./gradlew assembleDebug", typecheck: "./gradlew compileDebugKotlin", lint_fix: "" },
+    paths: {
+      migrations: "",
+      web_root: existsSync(join(root, "app/src/main")) ? "app/src/main" : ".",
+      sources: modules.length ? [...new Set(modules)] : ["app"],
+    },
+    tests: GRADLE_TESTS,
+    tools: { allow: ["Bash(./gradlew:*)"] },
+    hasOpenspec: Boolean(deps(pkg)["@fission-ai/openspec"]),
+  };
+}
+
+// An npm app wins when its package.json has scripts of its own; a Gradle app may keep a tools-only one.
+const npmApp = (root) => {
+  const p = join(root, "package.json");
+  return existsSync(p) && Object.keys(readJson(p).scripts ?? {}).some((k) => k !== "factory:core");
+};
+
+// Reads package.json files (or the Gradle settings) and folders; never runs anything.
+export function detect(root) {
+  if (isGradle(root) && !npmApp(root)) return detectGradle(root);
+  const pkgPath = join(root, "package.json");
+  if (!existsSync(pkgPath)) throw new Error(`no package.json, settings.gradle(.kts) or gradlew in ${root}: the factory supports npm and Gradle projects`);
   const pkg = readJson(pkgPath);
   const scripts = pkg.scripts ?? {};
   const all = [{ dir: ".", pkg }, ...workspaceDirs(root, pkg).map((dir) => ({ dir, pkg: readJson(join(root, dir, "package.json")) }))];
@@ -78,6 +123,7 @@ export function detect(root) {
   const check = run("check:ci") || run("check") || ["typecheck", "lint", "test"].map(run).filter(Boolean).join(" && ") || "npm test";
   const eslintDir = webDir === "." ? "" : `cd ${webDir.replace(/\\/g, "/")} && `;
   return {
+    kind: "npm",
     name: titleCase(pkg.name || root.split(/[\\/]/).pop()),
     description: pkg.description ?? "",
     packs,
@@ -112,6 +158,14 @@ export function configYaml(d, ref = "v1") {
     `  web_root: ${q(d.paths.web_root)}`,
     "  protected: [docs/, .github/, .factory/, .env]",
     `  sources: [${d.paths.sources.join(", ")}]`,
+    ...(d.tests
+      ? [
+          "tests:",
+          ...Object.entries(d.tests).map(([k, v]) => `  ${k}: ${Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(v)}`),
+          "tools:",
+          `  allow: [${d.tools.allow.map((x) => JSON.stringify(x)).join(", ")}]`,
+        ]
+      : []),
     "risk:",
     "  sensitive: []   # capabilities that always get the architect and two review stages, e.g. [auth, payments]",
     "models:",
@@ -163,7 +217,7 @@ export function ciYaml(d, ref = "v1") {
     "jobs:",
     "  check:",
     "    runs-on: ubuntu-latest",
-    "    timeout-minutes: 15",
+    `    timeout-minutes: ${d.kind === "gradle" ? 30 : 15}`,
     "    steps:",
     "      - uses: actions/checkout@v5",
     "      - uses: ./.github/actions/setup",
@@ -256,7 +310,8 @@ export function plan(root, opts = {}) {
   for (const f of [...BASE_CALLERS, ...features.map((k) => FEATURE_CALLERS[k]).filter(Boolean)]) {
     create(`.github/workflows/${f}`, "workflow caller", () => withRef(readFileSync(join(CORE, "templates/app/.github/workflows", f), "utf8"), ref));
   }
-  create(".github/actions/setup/action.yml", "setup action the workflows call", () => readFileSync(join(CORE, "templates/app/.github/actions/setup/action.yml"), "utf8"));
+  const setupTemplate = d.kind === "gradle" ? "packs/android-compose/setup-action.yml" : "templates/app/.github/actions/setup/action.yml";
+  create(".github/actions/setup/action.yml", "setup action the workflows call", () => readFileSync(join(CORE, setupTemplate), "utf8"));
 
   const ci = ".github/workflows/ci.yml";
   if (missing(ci)) actions.push({ path: ci, why: "CI with the factory checks", write: () => put(root, ci, ciYaml(d, ref)) });
@@ -281,11 +336,19 @@ export function plan(root, opts = {}) {
 
   const gi = join(root, ".gitignore");
   const giText = existsSync(gi) ? readFileSync(gi, "utf8") : "";
-  const giAdd = [".factory/core/", ".factory/tmp/"].filter((l) => !giText.split(/\r?\n/).includes(l));
+  const giAdd = [".factory/core/", ".factory/tmp/", ...(d.kind === "gradle" ? ["node_modules/"] : [])].filter((l) => !giText.split(/\r?\n/).includes(l));
   if (giAdd.length) actions.push({ path: ".gitignore", why: "ignore the cloned core", write: () => writeFileSync(gi, giText.replace(/\n*$/, giText ? "\n\n" : "") + `# AI factory core, cloned at run time (npm run factory:core)\n${giAdd.join("\n")}\n`) });
 
   const pkgPath = join(root, "package.json");
-  const pkg = readJson(pkgPath);
+  // A Gradle app without one gets a tools-only package.json: the factory:core script and the OpenSpec CLI.
+  if (!existsSync(pkgPath)) {
+    actions.push({ path: "package.json", why: "tools-only package.json (factory:core, OpenSpec CLI)", write: () => {
+      const slug = d.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "app";
+      const tools = { name: slug, private: true, description: "Tools for the AI factory only; the app builds with Gradle.", scripts: { "factory:core": coreScript(ref) } };
+      writeFileSync(pkgPath, JSON.stringify(tools, null, 2) + "\n");
+    } });
+  }
+  const pkg = existsSync(pkgPath) ? readJson(pkgPath) : { scripts: { "factory:core": coreScript(ref) } };
   if (!pkg.scripts?.["factory:core"]) {
     actions.push({ path: "package.json", why: "npm run factory:core", write: () => {
       const p = readJson(pkgPath);

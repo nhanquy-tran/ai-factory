@@ -1,13 +1,15 @@
 // Recomputes the deterministic evidence of a factory PR after a push and writes it into the PR body as
 // "## Evidence (latest push)", above the build-time table (features.evidence, from Family Guardian).
 // Reviewers and the gate read this one.
-// Env: GH_TOKEN, GITHUB_REPOSITORY, PR, HEAD_SHA, FC_CHECK, FC_WEB_ROOT, DRY_RUN. Runs in a checkout of the
+// Env: GH_TOKEN, GITHUB_REPOSITORY, PR, HEAD_SHA, FC_CHECK, FC_WEB_ROOT, FC_TEST_RUN, FC_TEST_PATTERN,
+// FC_ACCEPTANCE_DIR, DRY_RUN. Runs in a checkout of the
 // PR head with dependencies installed.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { namedTestFiles, testPattern } from "./app-env.mjs";
 
 const START = "<!-- evidence:latest:start -->";
 const END = "<!-- evidence:latest:end -->";
@@ -34,6 +36,9 @@ function main() {
   const sh = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
   const run = (cmd, args) => spawnSync(cmd, args, { encoding: "utf8", shell: process.platform === "win32" });
   const evalScript = join(dirname(fileURLToPath(import.meta.url)), "factory-eval.mjs");
+  const [testCmd, ...testArgs] = (process.env.FC_TEST_RUN || "npx vitest run").split(/\s+/);
+  const runTests = (files) => run(testCmd, [...testArgs, ...files]);
+  const acceptanceDir = process.env.FC_ACCEPTANCE_DIR || "acceptance";
 
   const body = sh("gh", ["pr", "view", pr, "--repo", repo, "--json", "body", "-q", ".body"]);
   const change = /OpenSpec change: `openspec\/changes\/([^`/]+)`/.exec(body)?.[1];
@@ -50,7 +55,7 @@ function main() {
 
   const testsSha = sh("git", ["log", "--format=%H", "-1", `--grep=^test: scenarios for ${change} `]);
   const testFiles = testsSha
-    ? sh("git", ["show", "--name-only", "--format=", testsSha]).split("\n").filter((f) => /\.test\.tsx?$/.test(f) && !f.startsWith("acceptance/"))
+    ? sh("git", ["show", "--name-only", "--format=", testsSha]).split("\n").filter((f) => testPattern().test(f) && !f.startsWith(`${acceptanceDir}/`))
     : [];
 
   // Tests named in the change's own scenarios ("File: `path`") also count, e.g. existing tests a MODIFIED requirement keeps.
@@ -58,8 +63,8 @@ function main() {
     for (const cap of readdirSync(`${changeDir}/specs`)) {
       const spec = `${changeDir}/specs/${cap}/spec.md`;
       if (!existsSync(spec)) continue;
-      for (const m of readFileSync(spec, "utf8").matchAll(/File:\s*`([^`]+\.test\.tsx?)`/g)) {
-        const f = testPath(m[1]);
+      for (const name of [...readFileSync(spec, "utf8").matchAll(/File:\s*`([^`]+)`/g)].flatMap((m) => namedTestFiles(m[1]))) {
+        const f = testPath(name);
         if (f && !testFiles.includes(f)) testFiles.push(f);
       }
     }
@@ -82,13 +87,13 @@ function main() {
   }
 
   if (testFiles.length) {
-    const visible = run("npx", ["vitest", "run", ...testFiles]);
+    const visible = runTests(testFiles);
     add("Test-writer tests pass", visible.status === 0 ? "pass" : "fail (see the workflow log)");
     if (visible.status !== 0) console.log(visible.stdout.slice(-3000));
   }
 
-  if (existsSync(`acceptance/${change}`)) {
-    const hidden = run("npx", ["vitest", "run", `acceptance/${change}`]);
+  if (existsSync(`${acceptanceDir}/${change}`)) {
+    const hidden = runTests([`${acceptanceDir}/${change}`]);
     const count = /Tests\s+(\d+) passed/.exec(stripAnsi(hidden.stdout))?.[1];
     add("Hidden acceptance tests pass", hidden.status === 0 ? `pass (${count ?? "all"})` : "fail (see the workflow log)");
     if (hidden.status !== 0) console.log(hidden.stdout.slice(-3000));

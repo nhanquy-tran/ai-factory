@@ -145,6 +145,56 @@ describe("init", () => {
   });
 });
 
+describe("Gradle (Android) app", () => {
+  let app;
+  const readApp = (p) => readFileSync(join(app, p), "utf8");
+  beforeEach(() => {
+    app = mkdtempSync(join(tmpdir(), "onboard-android-"));
+    cpSync(join(CORE, "test/fixtures/android-app"), app, { recursive: true });
+  });
+  afterEach(() => rmSync(app, { recursive: true, force: true }));
+
+  it("detects the Gradle project and proposes the android-compose pack and Gradle commands", () => {
+    const d = detect(app);
+    expect(d.kind).toBe("gradle");
+    expect(d.name).toBe("Pulse Path");
+    expect(d.packs).toEqual(["android-compose"]);
+    expect(d.commands).toMatchObject({ check: "./gradlew check", build: "./gradlew assembleDebug" });
+    expect(d.paths).toMatchObject({ web_root: "app/src/main", sources: ["app", "core"] });
+  });
+
+  it("writes a config the loader accepts, with Gradle tests and the gradlew allowlist entry", () => {
+    const { config, problems } = loadConfig(parse(configYaml(detect(app))));
+    expect(problems).toEqual([]);
+    expect(config.packs).toEqual(["android-compose"]);
+    expect(config.commands.check).toBe("./gradlew check");
+    expect(config.tests).toMatchObject({ run: "bash .factory/core/packs/android-compose/gradle-test.sh", glob: ["**/src/test/**/*Test.kt"], acceptance_dir: "app/src/test/kotlin/acceptance" });
+    expect(new RegExp(config.tests.pattern).test("app/src/test/kotlin/com/example/pulse/ExampleTest.kt")).toBe(true);
+    expect(config.tools.allow).toEqual(["Bash(./gradlew:*)"]);
+    expect(config.paths.migrations).toBe("supabase/migrations"); // default, unused: no such folder
+  });
+
+  it("writes the Java setup action, Gradle CI and a tools-only package.json", () => {
+    const actions = init(app, { install: false });
+    expect(readApp(".github/actions/setup/action.yml")).toMatch(/actions\/setup-java@v4[\s\S]*java-version: "17"[\s\S]*setup-android[\s\S]*setup-gradle/);
+    const ci = parse(readApp(".github/workflows/ci.yml"));
+    expect(ci.jobs.check.steps.map((s) => s.run).filter(Boolean)).toEqual(["./gradlew check", "./gradlew assembleDebug"]);
+    const pkg = JSON.parse(readApp("package.json"));
+    expect(pkg.private).toBe(true);
+    expect(pkg.scripts).toEqual({ "factory:core": expect.stringMatching(/--branch v1 https:\/\/github.com\/nhanquy-tran\/ai-factory/) });
+    expect(readApp(".gitignore")).toMatch(/^node_modules\/$/m);
+    expect(existsSync(join(app, ".claude/skills/add-migration"))).toBe(false);
+    expect(readApp(".claude/agents/developer.md")).toContain(".factory/core/packs/android-compose/rules/developer.md");
+    expect(actions.find((a) => a.why.includes("openspec"))).toBeTruthy();
+    expect(init(app, { install: false }).map((a) => a.path)).toEqual(["package.json"]); // only the skipped openspec install
+  });
+
+  it("keeps an npm app with a Gradle subproject on npm", () => {
+    writeFileSync(join(root, "settings.gradle.kts"), 'rootProject.name = "x"\n');
+    expect(detect(root).kind).toBe("npm");
+  });
+});
+
 describe("agentStub", () => {
   it("names the core role, each pack and the overlay in order", () => {
     expect(agentStub("developer", ["a", "b"])).toContain(

@@ -10,3 +10,10 @@ export const migrationsPath = () => (process.env.FC_MIGRATIONS || "supabase/migr
 export const webRoot = () => (process.env.FC_WEB_ROOT || "apps/web/src").replace(/\/+$/, "");
 
 export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// tests.pattern (config.mjs): which repo paths are test files.
+export const testPattern = () => new RegExp(process.env.FC_TEST_PATTERN || "\.(test|spec)\.tsx?$");
+
+// Test files named in prose (tasks.md, a scenario's `File:` line): every path-like word the pattern matches.
+export const namedTestFiles = (text, re = testPattern()) =>
+  [...text.matchAll(/[\w./-]+/g)].map((m) => m[0].replace(/\.+$/, "")).filter((t) => re.test(t));

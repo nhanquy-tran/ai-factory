@@ -18,6 +18,18 @@ export const DEFAULTS = {
     append_only: [],
     sources: ["apps", "packages", "supabase/functions"],
   },
+  // How the build runs the test writer's tests. `run` takes test files or folders; `pattern` (a regex on the
+  // repo path) finds them in a commit and follows `glob` when an app sets only the glob.
+  tests: {
+    run: "npx vitest run",
+    glob: ["**/*.test.ts", "**/*.test.tsx"],
+    pattern: "\\.(test|spec)\\.tsx?$",
+    acceptance_dir: "acceptance",
+    acceptance_glob: "*.test.ts",
+    no_run: "No test files found|SyntaxError|Transform failed",
+  },
+  // Extra Bash allowlist entries for the agents, e.g. Bash(./gradlew:*).
+  tools: { allow: [] },
   risk: { sensitive: [] },
   models: {
     build: { provider: "deepseek", model: "deepseek-v4-pro", min_balance_usd: 5 },
@@ -46,21 +58,71 @@ function merge(base, over) {
   return out;
 }
 
+// `**/src/test/**/*Test.kt` -> a regex on the repo path.
+export function globToRegex(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (glob.startsWith("**/", i)) { re += i === 0 ? "(^|/)" : "(.*/)?"; i += 2; }
+    else if (glob.startsWith("**", i)) { re += ".*"; i += 1; }
+    else if (c === "*") re += "[^/]*";
+    else if (c === "?") re += "[^/]";
+    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return `${re}$`;
+}
+
 export function loadConfig(raw) {
   const problems = [];
   if (!isObject(raw)) return { config: DEFAULTS, problems: ["config is empty or not a mapping"] };
   const config = merge(DEFAULTS, raw);
+  if (raw.tests?.glob !== undefined && raw.tests?.pattern === undefined) {
+    config.tests = { ...config.tests, pattern: [].concat(config.tests.glob).map(globToRegex).join("|") };
+  }
   if (!["light", "full"].includes(config.mode)) problems.push(`mode must be light or full, not ${config.mode}`);
   for (const role of ["build", "review"]) {
     if (!["deepseek", "anthropic"].includes(config.models[role].provider)) problems.push(`models.${role}.provider must be deepseek or anthropic`);
   }
   for (const [k, v] of Object.entries(config.commands)) if (/[\n\r]/.test(v)) problems.push(`commands.${k} must be one line`);
   for (const [k, v] of Object.entries(config.features)) if (typeof v !== "boolean") problems.push(`features.${k} must be true or false`);
+  for (const k of ["run", "pattern", "acceptance_dir", "acceptance_glob", "no_run"]) {
+    if (typeof config.tests[k] !== "string" || /[\n\r]/.test(config.tests[k])) problems.push(`tests.${k} must be one line of text`);
+  }
+  if (!config.tests.run) problems.push("tests.run is empty: the red and green gates cannot run the tests");
+  for (const k of ["pattern", "no_run"]) {
+    try { new RegExp(config.tests[k]); } catch { problems.push(`tests.${k} is not a valid regular expression`); }
+  }
+  if (!Array.isArray(config.tests.glob) || !config.tests.glob.length) problems.push("tests.glob must be a non-empty list");
+  if (!Array.isArray(config.tools.allow) || config.tools.allow.some((t) => typeof t !== "string" || /[,"\n\r]/.test(t))) {
+    problems.push("tools.allow must be a list of allowlist entries without commas or quotes, e.g. Bash(./gradlew:*)");
+  }
   return { config, problems };
 }
 
 const list = (a) => (a || []).join(",");
 const onOff = (v) => (v ? "on" : "off");
+
+const testsAreDefault = (c) => c.tests.run === DEFAULTS.tests.run && c.tools.allow.length === 0;
+
+// Appended to every build agent's allowlist; empty for an app on the Vitest defaults, so its runs do not change.
+export function extraTools(c) {
+  const extra = [...c.tools.allow];
+  if (c.tests.run !== DEFAULTS.tests.run) extra.unshift(`Bash(${c.tests.run}:*)`);
+  return extra.length ? `,${extra.join(",")}` : "";
+}
+
+// One line added to the build agents' prompts when the app does not use npm and Vitest; empty otherwise.
+export function agentCommands(c) {
+  if (testsAreDefault(c)) return "";
+  return [
+    "This app's commands replace the npm and Vitest commands named in the prompts:",
+    `run tests with \`${c.tests.run} <test files or folders>\`,`,
+    `check with \`${c.commands.check}\`,`,
+    `build with \`${c.commands.build}\`;`,
+    `test files match ${c.tests.glob.map((g) => `\`${g}\``).join(" or ")};`,
+    `hidden acceptance tests go in \`${c.tests.acceptance_dir}/<change>/${c.tests.acceptance_glob}\`.`,
+  ].join(" ");
+}
 
 export function envLines(config, repoName = "") {
   const c = config;
@@ -80,6 +142,14 @@ export function envLines(config, repoName = "") {
     FC_APPEND_ONLY: list(c.paths.append_only),
     FC_SOURCES: list(c.paths.sources),
     FC_SENSITIVE: list(c.risk.sensitive),
+    FC_TEST_RUN: c.tests.run,
+    FC_TEST_GLOBS: list(c.tests.glob),
+    FC_TEST_PATTERN: c.tests.pattern,
+    FC_ACCEPTANCE_DIR: c.tests.acceptance_dir,
+    FC_ACCEPTANCE_GLOB: c.tests.acceptance_glob,
+    FC_TEST_NO_RUN: c.tests.no_run,
+    FC_TOOLS_EXTRA: extraTools(c),
+    FC_AGENT_COMMANDS: agentCommands(c),
     FC_BUILD_PROVIDER: c.models.build.provider,
     FC_BUILD_MODEL: c.models.build.model,
     FC_MIN_BALANCE: String(c.models.build.min_balance_usd),

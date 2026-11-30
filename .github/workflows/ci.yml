@@ -37,9 +37,16 @@ jobs:
 
   # A new app onboarded end to end with this commit's CLI: init (with the real openspec install), doctor,
   # actionlint on the generated workflows, the pack gate on the app, and a second init that changes nothing.
+  # Once for an npm app (Next.js + Supabase) and once for a Gradle app (Android).
   onboarding:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [new-app, android-app]
+    env:
+      FIXTURE: ${{ matrix.fixture }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -48,8 +55,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Onboard the fixture app
         run: |
-          APP="$RUNNER_TEMP/new-app"
-          cp -r test/fixtures/new-app "$APP"
+          APP="$RUNNER_TEMP/$FIXTURE"
+          cp -r "test/fixtures/$FIXTURE" "$APP"
           cd "$APP"
           git init -q && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm "app before the factory"
           node "$GITHUB_WORKSPACE/bin/ai-factory.mjs" init
@@ -59,10 +66,10 @@ jobs:
           echo "$OUT"
           echo "$OUT" | grep -q "Nothing to do" || { echo "::error::a second init changed files"; exit 1; }
           git diff --quiet || { echo "::error::a second init changed files"; exit 1; }
-          FC_WEB_ROOT=apps/web/src bash "$GITHUB_WORKSPACE/packs/nextjs-supabase/gate.sh"
+          if [ "$FIXTURE" = new-app ]; then FC_WEB_ROOT=apps/web/src bash "$GITHUB_WORKSPACE/packs/nextjs-supabase/gate.sh"; fi
       - name: actionlint on the generated workflows
         run: |
-          docker run --rm -e SHELLCHECK_OPTS="-S warning" -v "$RUNNER_TEMP/new-app:/repo" --workdir /repo rhysd/actionlint:1.7.7 -color
+          docker run --rm -e SHELLCHECK_OPTS="-S warning" -v "$RUNNER_TEMP/$FIXTURE:/repo" --workdir /repo rhysd/actionlint:1.7.7 -color
 
   # Every app in the dashboard, checked against this commit's core: a change here that breaks an app's
   # config, callers or CI shows up before it is tagged.

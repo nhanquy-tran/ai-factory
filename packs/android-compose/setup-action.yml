@@ -1,0 +1,26 @@
+name: Setup Java, Android SDK and Gradle
+description: >-
+  The setup contract for an Android (Gradle) app: JDK 17 (Temurin), the Android SDK with licences accepted, and
+  the Gradle cache. Node and the tools-only package.json (OpenSpec) are installed for the factory's own scripts.
+
+inputs:
+  ignore-scripts:
+    description: Pass --ignore-scripts to npm ci (the evidence workflow installs without running scripts)
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "17"
+    - uses: android-actions/setup-android@v3
+    - uses: gradle/actions/setup-gradle@v4
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22
+    - shell: bash
+      run: |
+        chmod +x ./gradlew
+        if [ -f package-lock.json ]; then npm ci --no-audit --no-fund ${{ inputs.ignore-scripts == 'true' && '--ignore-scripts' || '' }}; fi

@@ -6,6 +6,7 @@
 import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { namedTestFiles } from "./app-env.mjs";
 import { lintChange } from "./spec-lint.mjs";
 import { riskOf } from "./risk-tier.mjs";
 
@@ -76,7 +77,7 @@ function evalSpec() {
   if (noGiven) details.push(`- note: ${noGiven} scenarios have no GIVEN`);
 
   const tasks = existsSync(join(dir, "tasks.md")) ? readFileSync(join(dir, "tasks.md"), "utf8") : "";
-  if (!/\.(test|spec)\.tsx?\b/.test(tasks)) problems.push("tasks.md names no test file");
+  if (!namedTestFiles(tasks).length) problems.push("tasks.md names no test file");
 
   try {
     execFileSync("npx", ["openspec", "validate", change, "--strict", "--no-interactive"], { stdio: "pipe", shell: process.platform === "win32" });
@@ -105,12 +106,15 @@ function evalSpec() {
 function evalCoverage(testFiles) {
   const scenarios = specFiles().flatMap((f) => parseSpec(readFileSync(f, "utf8")).flatMap((r) => r.scenarios.map((s) => s.title)));
   // Unchanged scenarios of a MODIFIED requirement keep their test in the file the spec names, which the build may not touch.
-  const named = specFiles().flatMap((f) => [...readFileSync(f, "utf8").matchAll(/File:\s*`([^`]+\.test\.tsx?)`/g)].map((m) => m[1]));
+  const named = specFiles().flatMap((f) => [...readFileSync(f, "utf8").matchAll(/File:\s*`([^`]+)`/g)].flatMap((m) => namedTestFiles(m[1])));
   const names = [];
   for (const f of [...new Set([...testFiles, ...named])].filter((t) => existsSync(t))) {
     // Also matches chained modifiers with arguments: it.skipIf(cond)("title"), test.each(rows)("title").
-    const title = /\b(?:it|test)(?:\.\w+(?:\((?:[^()]|\([^()]*\))*\))?)*\(\s*(["'`])(.+?)\1/g;
-    for (const m of readFileSync(f, "utf8").matchAll(title)) names.push(normalize(m[2]));
+    // Kotlin (JUnit): fun `title`() or @DisplayName("title").
+    const title = f.endsWith(".kt")
+      ? /\bfun\s+`([^`]+)`|@DisplayName\(\s*"([^"]+)"/g
+      : /\b(?:it|test)(?:\.\w+(?:\((?:[^()]|\([^()]*\))*\))?)*\(\s*(["'`])(.+?)\1/g;
+    for (const m of readFileSync(f, "utf8").matchAll(title)) names.push(normalize(f.endsWith(".kt") ? m[1] ?? m[2] : m[2]));
   }
   const covered = (title) => {
     const t = normalize(title);

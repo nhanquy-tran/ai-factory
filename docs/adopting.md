@@ -2,7 +2,7 @@
 
 ## Quickstart (about 15 minutes)
 
-Needs: an npm project on GitHub with `main` as its default branch, Node 22, git and the `gh` CLI signed in as a repo admin. Run everything from the app's root.
+Needs: an npm project or a Gradle (Android) project on GitHub with `main` as its default branch, Node 22, git and the `gh` CLI signed in as a repo admin. Run everything from the app's root. The app itself does not need npm: Node runs the factory's own tools (the CLI, the OpenSpec CLI), and a Gradle app gets a tools-only `package.json` for them.
 
 ```bash
 git switch -c chore/adopt-ai-factory
@@ -23,7 +23,7 @@ Open the PR, let CI pass (the `factory` job is the spec gate and pack CI), merge
 
 Public repo without a `FACTORY_TOKEN` (a PAT with repo and workflow scopes): GitHub holds the PR's own `pull_request` CI for your approval, because the workflow token opened it. The build dispatches CI on its branch anyway, and `factory/review` reports on the PR, so you can gate without approving; a `FACTORY_TOKEN` removes the wait.
 
-`init` options: `--full` (full mode and its agents), `--feature watchdog,evidence,docs_job,architecture_check,spec_in_actions,claude_fixer`, `--ref v1.2.0` (pin a release), `--dry-run`, `--no-install` (skip `npm install -D @fission-ai/openspec`). What it detects: the app name, the packs (`next` or `supabase/` → `nextjs-supabase`, `wxt` → `extension-wxt`), the check/build/typecheck commands from `package.json` scripts, ESLint, the web root (`apps/web/src`, `src` or `.`) and the migrations folder. It patches an existing `ci.yml` (dispatch trigger, `pull-requests: read`, factory job) and prints a TODO when it cannot do that safely.
+`init` options: `--full` (full mode and its agents), `--feature watchdog,evidence,docs_job,architecture_check,spec_in_actions,claude_fixer`, `--ref v1.2.0` (pin a release), `--dry-run`, `--no-install` (skip `npm install -D @fission-ai/openspec`). What it detects: the app name, the packs (`next` or `supabase/` → `nextjs-supabase`, `wxt` → `extension-wxt`, `settings.gradle(.kts)` or `gradlew` → `android-compose`), the check/build/typecheck commands from `package.json` scripts (`./gradlew check` and `./gradlew assembleDebug` for Gradle), ESLint, the web root (`apps/web/src`, `src` or `.`) and the migrations folder. A package.json with scripts of its own keeps an app on npm even if it also has Gradle files. It patches an existing `ci.yml` (dispatch trigger, `pull-requests: read`, factory job) and prints a TODO when it cannot do that safely.
 
 ## Reference: what init writes, and why
 
@@ -46,6 +46,15 @@ paths:
   protected: [docs/, .github/, .factory/, .env]
   append_only: [packages/shared/src/i18n.ts]
   sources: [apps, packages, supabase/functions]   # what the architecture check counts
+tests:                           # how the build runs the test writer's tests; the defaults are Vitest's
+  run: npx vitest run            # takes test files or folders (red, green and hidden gates)
+  glob: ["**/*.test.ts", "**/*.test.tsx"]   # the test writer's files: the developer may not edit them
+  pattern: '\.(test|spec)\.tsx?$'         # regex that finds test files in a commit; follows glob if omitted
+  acceptance_dir: acceptance     # hidden acceptance tests (full mode) go in <dir>/<change>/
+  acceptance_glob: "*.test.ts"
+  no_run: "No test files found|SyntaxError|Transform failed"   # output meaning the tests did not run at all
+tools:
+  allow: []                      # extra allowlist entries for the build agents, e.g. ["Bash(./gradlew:*)"]
 risk:
   sensitive: [auth, profiles]    # capabilities that always get the architect and two review stages
 models:
@@ -63,14 +72,18 @@ features:                        # Family Guardian's extras, all off by default
   claude_fixer: false            # claude.yml: owner's @claude comments; the watchdog asks it to resolve conflicts
 ```
 
-`mode: full` adds hidden acceptance tests (`acceptance/<change>/`, run with `npx vitest run acceptance/<change>`, so the app's Vitest config must include that folder), the debugger's hidden-test verdict and the verifier (needs the `openspec-verify-change` skill) before the archive. Light mode skips them. `templates/examples/family-guardian/.factory/` is a complete config with overlays.
+`mode: full` adds hidden acceptance tests (`<tests.acceptance_dir>/<change>/`, run with `<tests.run> <that folder>`, so the app's test setup must include it: the Vitest config for npm apps, a source set such as `app/src/test/kotlin/acceptance` for Gradle), the debugger's hidden-test verdict and the verifier (needs the `openspec-verify-change` skill) before the archive. Light mode skips them. `templates/examples/family-guardian/.factory/` is a complete config with overlays.
 
 2. **Callers.** Copy `templates/app/.github/workflows/factory-*.yml` and add the `factory` job from `ci-factory-job.yml.snippet` to the app's `ci.yml`. Keep `@v1` and `factory_ref: v1` equal. The callers for the extras (`factory-spec.yml`, `factory-watchdog.yml`, `factory-evidence.yml`, `factory-docs.yml`, `factory-architecture.yml`, `claude.yml`) are needed only with their switch on; with the switch off they skip.
 3. **Ignore.** Add `.factory/core/` and `.factory/tmp/` to `.gitignore`. The workflows clone the factory into `.factory/core/` at run time.
-4. **Setup action.** The app provides `.github/actions/setup` (Node and `npm ci`, with an `ignore-scripts` input); the workflows call it. `.github/actions/setup/action.yml` here is the template.
+4. **Setup action.** The app provides `.github/actions/setup` (Node and `npm ci`, with an `ignore-scripts` input); the workflows call it. `.github/actions/setup/action.yml` here is the template; for an Android app it is `packs/android-compose/setup-action.yml` (JDK 17 Temurin, Android SDK, Gradle cache, and Node for the factory's tools).
 5. **Overlays.** App rules for an agent go in `.factory/overlay/<role>.md` (for example the privacy rules of the domain). The prompt is the core role, then each pack's rules, then the overlay.
 6. **Desktop.** For the spec writer and the gate on the desktop, run `npm run factory:core` (clones the factory into `.factory/core/`), and keep `.claude/agents/<role>.md` as a pointer to the three files.
 7. **Secrets.** `DEEPSEEK_API_KEY` for builds, `CLAUDE_API_KEY` for reviews and the architect (and for builds when `models.build.provider` is `anthropic`). Optional `FACTORY_TOKEN` (a PAT) if pushes by the factory should start other workflows; with `spec_in_actions` it lets the spec PR start the architect and CI, and the watchdog's `@claude` request start the fixer.
 8. **Labels.** The workflows create the labels they need, except `ready`, `build-now`, `in-progress`, `in-review`, `needs-human`, `on-hold`, `spec`, `factory`; create those once. With the extras also `autopilot`, `needs-spec`, `spec-in-progress`, `spec-review`, `full-mode`.
 
 Repo variables override the config for quick changes: `FACTORY_SCHEDULER=off`, `FACTORY_MAX_PARALLEL`, `FACTORY_WEB_LANES`, `FACTORY_MIN_QUEUE`, `FACTORY_BUILD_PROVIDER`, `FACTORY_BUILD_MODEL`, `FACTORY_CLAUDE_MODEL`, `FACTORY_REVIEW_PROVIDER`, `FACTORY_REVIEW_MODEL`, `FACTORY_MIN_BALANCE_USD`, and for the extras `FACTORY_SPEC_MODEL`, `FACTORY_DOCS_MODEL`, `FACTORY_FIXER_MODEL`, `FACTORY_STEWARD_MODEL`.
+
+## Apps that do not build with npm
+
+The workflows run the app's own commands, so any stack works once its config says how to check, build and run tests: `commands.check`, `commands.build`, `tests.run` (a command that takes test files or folders and fails when a test fails), `tests.glob`, the acceptance folder and `tools.allow`. When `tests.run` or `tools.allow` differ from the defaults, the build agents also get one prompt line naming the app's commands, and their allowlists gain `tests.run` and `tools.allow`; npm apps on the defaults see no change. A stack pack bundles these values with rules and platform notes: `packs/android-compose/README.md` is the Gradle example.
