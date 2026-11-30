@@ -21,21 +21,25 @@ export function dependsOn(issueBody, proposal) {
 }
 
 // Migrations must be newer than main when they merge, so database builds run one at a time.
-export function laneOf(plan, migrations = migrationsPath()) {
-  if (new RegExp(escapeRe(migrations)).test(plan || "")) return "database";
-  if (/\.tsx\b|apps\/web\//.test(plan || "")) return "web";
+// UI work runs in the web lanes; `scheduler.web_paths` (a regex) says what UI work is for the app's stack.
+export const DEFAULT_WEB_PATHS = "\\.tsx\\b|apps/web/";
+export const webPaths = () => process.env.FC_WEB_PATHS || DEFAULT_WEB_PATHS;
+
+export function laneOf(plan, migrations = migrationsPath(), web = webPaths()) {
+  if (migrations && new RegExp(escapeRe(migrations)).test(plan || "")) return "database";
+  if (new RegExp(web).test(plan || "")) return "web";
   return "shared";
 }
 
-export function laneLimits(webLanes = 2) {
-  return { database: 1, shared: 1, web: Math.max(1, webLanes) };
+export function laneLimits(webLanes = 2, sharedLanes = 1) {
+  return { database: 1, shared: Math.max(1, sharedLanes), web: Math.max(1, webLanes) };
 }
 
 // Decides which ready issues start now. `ready` is oldest first; each has number, deps, touches, lane.
 // `busy` lists builds that run or wait for the gate: { touches, lane, running }. Only running builds use
 // a lane slot, except database builds, which hold their lane until merged (migration order).
-export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, appendOnly = APPEND_ONLY }) {
-  const limits = laneLimits(webLanes);
+export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, sharedLanes = 1, appendOnly = APPEND_ONLY }) {
+  const limits = laneLimits(webLanes, sharedLanes);
   const used = { database: 0, shared: 0, web: 0 };
   let running = 0;
   const taken = new Set();

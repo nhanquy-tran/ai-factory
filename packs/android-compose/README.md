@@ -25,6 +25,7 @@ tests:
 tools:
   allow: ["Bash(./gradlew:*)"]
 timeouts: { test_writer: 35, developer: 50, debugger: 30, verdict: 15, verifier: 15 }   # Gradle compiles on every test run
+scheduler: { enabled: true, max_parallel: 3, web_lanes: 3, shared_lanes: 2, web_paths: "feature/|core/ui" }   # UI modules build side by side; set Touches: per change
 paths:
   web_root: app/src/main
   sources: [app]

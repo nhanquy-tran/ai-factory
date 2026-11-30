@@ -9,7 +9,7 @@ describe("loadConfig", () => {
     const { config, problems } = loadConfig({ name: "Waypoint", packs: ["nextjs-supabase"], scheduler: { web_lanes: 1 } });
     expect(problems).toEqual([]);
     expect(config.name).toBe("Waypoint");
-    expect(config.scheduler).toEqual({ enabled: true, max_parallel: 3, web_lanes: 1, min_queue: 5 });
+    expect(config.scheduler).toEqual({ enabled: true, max_parallel: 3, web_lanes: 1, shared_lanes: 1, web_paths: "\\.tsx\\b|apps/web/", min_queue: 5 });
     expect(config.models.build.provider).toBe("deepseek");
   });
 
