@@ -11,6 +11,7 @@ import { dependsOn, laneOf, parseRefs, plan, planSpecs, queueNote } from "./sche
 const repo = process.env.GITHUB_REPOSITORY;
 const maxParallel = Number(process.env.MAX_PARALLEL || 3);
 const webLanes = Number(process.env.WEB_LANES || 2);
+const sharedLanes = Number(process.env.SHARED_LANES || process.env.FC_SHARED_LANES || 1);
 const minQueue = Number(process.env.MIN_QUEUE || 5);
 const dryRun = process.env.DRY_RUN === "1";
 const specsInActions = process.env.FC_SPEC_IN_ACTIONS === "on";
@@ -65,7 +66,7 @@ const ready = open
 
 // Specs being written use an agent slot too (only when the factory writes specs in Actions).
 const specsRunning = specsInActions ? open.filter((i) => has(i, "needs-spec", "spec-in-progress") && !has(i, "on-hold")).length : 0;
-const decisions = plan({ ready, busy, isDone, maxParallel: maxParallel - specsRunning, webLanes });
+const decisions = plan({ ready, busy, isDone, maxParallel: maxParallel - specsRunning, webLanes, sharedLanes });
 const actions = [];
 for (const d of decisions.filter((x) => x.start)) {
   actions.push(`#${d.number}: build dispatched`);
@@ -96,7 +97,7 @@ const row = (n, title, lane, note) => `| #${n} | ${String(title).replace(/\|/g, 
 const body = [
   "Factory state, written by the scheduler (`factory-scheduler.yml`). Read this first in every new session.",
   "",
-  `Updated: ${new Date().toISOString()} · running builds: ${busy.filter((b) => b.running).length + decisions.filter((d) => d.start).length} of ${maxParallel} · web lanes: ${webLanes}` +
+  `Updated: ${new Date().toISOString()} · running builds: ${busy.filter((b) => b.running).length + decisions.filter((d) => d.start).length} of ${maxParallel} · web lanes: ${webLanes} · shared lanes: ${sharedLanes}` +
     (specsInActions ? ` · specs: ${specsRunning + specDecisions.filter((d) => d.start).length}` : ""),
   "",
   queueNote(waiting, minQueue),

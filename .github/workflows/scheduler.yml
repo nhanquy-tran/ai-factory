@@ -34,10 +34,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VAR_MAX_PARALLEL: ${{ vars.FACTORY_MAX_PARALLEL }}
           VAR_WEB_LANES: ${{ vars.FACTORY_WEB_LANES }}
+          VAR_SHARED_LANES: ${{ vars.FACTORY_SHARED_LANES }}
           VAR_MIN_QUEUE: ${{ vars.FACTORY_MIN_QUEUE }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
         run: |
-          export MAX_PARALLEL="${VAR_MAX_PARALLEL:-$FC_MAX_PARALLEL}" WEB_LANES="${VAR_WEB_LANES:-$FC_WEB_LANES}" MIN_QUEUE="${VAR_MIN_QUEUE:-$FC_MIN_QUEUE}"
+          export MAX_PARALLEL="${VAR_MAX_PARALLEL:-$FC_MAX_PARALLEL}" WEB_LANES="${VAR_WEB_LANES:-$FC_WEB_LANES}" SHARED_LANES="${VAR_SHARED_LANES:-$FC_SHARED_LANES}" MIN_QUEUE="${VAR_MIN_QUEUE:-$FC_MIN_QUEUE}"
           node .factory/core/scripts/scheduler.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Delete phantom CI runs
         if: always()

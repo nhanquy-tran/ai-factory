@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coveredBy, dependsOn, laneOf, parseRefs, plan, planSpecs, queueNote, stateOf } from "./scheduler-rules.mjs";
+import { coveredBy, dependsOn, laneLimits, laneOf, parseRefs, plan, planSpecs, queueNote, stateOf } from "./scheduler-rules.mjs";
 
 const issue = (number, { deps = [], touches = [], lane = "web" } = {}) => ({ number, deps, touches, lane });
 const none = () => false;
@@ -17,6 +17,30 @@ describe("laneOf", () => {
     expect(laneOf("Touches: activities, supabase/migrations")).toBe("database");
     expect(laneOf("- `apps/web/src/components/x.tsx`")).toBe("web");
     expect(laneOf("- `packages/shared/src/quiz.ts`")).toBe("shared");
+  });
+
+  it("uses the app's web paths, so an Android feature module is UI work", () => {
+    const web = "feature/|core/ui";
+    expect(laneOf("Touches: feature/today", "supabase/migrations", web)).toBe("web");
+    expect(laneOf("Touches: core/ui", "supabase/migrations", web)).toBe("web");
+    expect(laneOf("Touches: data/local", "supabase/migrations", web)).toBe("shared");
+  });
+});
+
+describe("laneLimits", () => {
+  it("keeps one shared lane by default and lets an app open more", () => {
+    expect(laneLimits(2)).toEqual({ database: 1, shared: 1, web: 2 });
+    expect(laneLimits(3, 2)).toEqual({ database: 1, shared: 2, web: 3 });
+  });
+
+  it("starts two shared builds that touch different modules when two shared lanes are open", () => {
+    const d = plan({
+      ready: [issue(1, { lane: "shared", touches: ["data/local"] }), issue(2, { lane: "shared", touches: ["data/samsung"] })],
+      busy: [],
+      isDone: none,
+      sharedLanes: 2,
+    });
+    expect(d.map((x) => x.start)).toEqual([true, true]);
   });
 });
 

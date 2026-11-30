@@ -37,7 +37,8 @@ export const DEFAULTS = {
     build: { provider: "deepseek", model: "deepseek-v4-pro", min_balance_usd: 5 },
     review: { provider: "anthropic", model: "claude-sonnet-5-5" },
   },
-  scheduler: { enabled: true, max_parallel: 3, web_lanes: 2, min_queue: 5 },
+  // web_paths: regex for UI work (web lanes); shared_lanes: builds outside UI and migrations that may run together.
+  scheduler: { enabled: true, max_parallel: 3, web_lanes: 2, shared_lanes: 1, web_paths: "\\.tsx\\b|apps/web/", min_queue: 5 },
   dashboard: { colour: "#2457d6" },
   // Family Guardian's extras, each off unless the app turns it on (README, docs/adopting.md).
   features: {
@@ -167,6 +168,8 @@ export function envLines(config, repoName = "") {
     FC_SCHEDULER: c.scheduler.enabled ? "on" : "off",
     FC_MAX_PARALLEL: String(c.scheduler.max_parallel),
     FC_WEB_LANES: String(c.scheduler.web_lanes),
+    FC_SHARED_LANES: String(c.scheduler.shared_lanes),
+    FC_WEB_PATHS: c.scheduler.web_paths,
     FC_MIN_QUEUE: String(c.scheduler.min_queue),
     FC_FULL_MODE_LABEL: onOff(c.features.full_mode_label),
     FC_SPEC_IN_ACTIONS: onOff(c.features.spec_in_actions),
