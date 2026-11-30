@@ -177,7 +177,9 @@ describe("Gradle (Android) app", () => {
 
   it("writes the Java setup action, Gradle CI and a tools-only package.json", () => {
     const actions = init(app, { install: false });
-    expect(readApp(".github/actions/setup/action.yml")).toMatch(/actions\/setup-java@v4[\s\S]*java-version: "17"[\s\S]*setup-android[\s\S]*setup-gradle/);
+    expect(readApp(".github/actions/setup/action.yml")).toMatch(/actions\/setup-java@v4[\s\S]*java-version: "17"[\s\S]*setup-gradle[\s\S]*ANDROID_HOME/);
+    // setup-android@v3 fails on current runners ("Failed to find package 'tools'"); the runner's SDK is used instead.
+    expect(readApp(".github/actions/setup/action.yml")).not.toMatch(/setup-android/);
     const ci = parse(readApp(".github/workflows/ci.yml"));
     expect(ci.jobs.check.steps.map((s) => s.run).filter(Boolean)).toEqual(["./gradlew check", "./gradlew assembleDebug"]);
     const pkg = JSON.parse(readApp("package.json"));

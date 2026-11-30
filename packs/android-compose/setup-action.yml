@@ -1,7 +1,8 @@
 name: Setup Java, Android SDK and Gradle
 description: >-
-  The setup contract for an Android (Gradle) app: JDK 17 (Temurin), the Android SDK with licences accepted, and
-  the Gradle cache. Node and the tools-only package.json (OpenSpec) are installed for the factory's own scripts.
+  The setup contract for an Android (Gradle) app: JDK 17 (Temurin) and the Gradle cache. The Android SDK comes from
+  the runner (ubuntu-latest ships it with licences accepted; AGP installs missing platforms). Node and the tools-only
+  package.json (OpenSpec) are installed for the factory's own scripts.
 
 inputs:
   ignore-scripts:
@@ -15,12 +16,12 @@ runs:
       with:
         distribution: temurin
         java-version: "17"
-    - uses: android-actions/setup-android@v3
     - uses: gradle/actions/setup-gradle@v4
     - uses: actions/setup-node@v5
       with:
         node-version: 22
     - shell: bash
       run: |
+        if [ -z "${ANDROID_HOME:-}" ]; then echo "ANDROID_HOME is not set: run on a runner with the Android SDK (ubuntu-latest)"; exit 1; fi
         chmod +x ./gradlew
         if [ -f package-lock.json ]; then npm ci --no-audit --no-fund ${{ inputs.ignore-scripts == 'true' && '--ignore-scripts' || '' }}; fi
