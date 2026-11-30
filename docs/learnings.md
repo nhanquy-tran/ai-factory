@@ -33,6 +33,7 @@ The entries below come from Family Guardian (FG), 17 to 25 Nov 2026. File names 
 | 2026-11-23 | Factory cost review of 339 runs ($83.70): spec review plus fixes cost 1.5x the spec writer on risky specs (Opus architect, changes needed on 10 of 11, lows folded into fix rounds, a second AI review in full mode); 754 denied tool calls (up to 12%); three fix rounds were only merge conflicts; $2.40 of specs for issues another session had already done. | Claude (cost review) | Quick wins: read-only commands in every allowlist (tested); architect lows go to NOTES.md as builder notes, never a fix round; no second AI review on risk-high specs; watchdog on every push to main; scheduler skips issues a hand-made PR closes. Still open: Sonnet architect after a replay check, revise in the spec job, checklist in the spec writer. |
 | 2026-11-23 | Replay of 3 past architect reviews (#146, #147, #178) on Sonnet: first run found 4 of 6 Opus high/medium findings (the high rated medium, both Firefox build and release items missed); with a fail-open-is-high rule and a build and release path check, 5 of 6, the high rated correctly, plus 4 real extras, at about half the cost. | Claude (cost review R2) | Architect on Sonnet by default, Opus for `security`/`privacy` issues (ADR 0022 amendment); `architect.md` gains checklist item 8 and the severity rule. |
 | 2026-11-25 | Trust review (Claude Code review options and the pstack principles): the e2e write flows (#163) merged without ever running, platform claims were asserted rather than shown, reviewers produced unproven findings, production migrations applied without a human pause, and 22 of 32 lessons were enforced only by prose. | Owner + Claude (trust plan) | e2e runs on web, shared and DB PRs (`e2e.yml`); destructive migrations fail `check` until the owner adds `migration-approved` (`destructive-sql.mjs`, `check-migrations.sh`); proof rule and a should-not-build verdict for reviewers (`factory-spec.yml`); each new lesson names an enforcing file (`learnings.test.mjs`). |
+| 2026-11-30 | Planning PulsePath (Kotlin, Compose, Gradle) showed the build could only build npm apps: the red, green and hidden gates ran `npx vitest run`, test files were found and protected by `.test.ts(x)` patterns, and the agents' allowlists named only npm tools. | Roadmap review (PulsePath M0) | Stack values are config (`tests.*`, `tools.allow`, defaults = Vitest) and the build reads them; the Gradle values live in the `android-compose` pack (decision 0009). |
 
 ## Stack pack: nextjs-supabase
 
@@ -49,6 +50,12 @@ The entries below come from Family Guardian (FG), 17 to 25 Nov 2026. File names 
 | Date | What happened | Caught by | Rule added (where) |
 |---|---|---|---|
 | 2026-11-21 | #184's latest-push evidence said "Test-writer tests pass: fail" for a passing PR: Factory 8 installs with `--ignore-scripts`, which also skips the extension postinstall (`wxt prepare`), so `apps/extension/.wxt/tsconfig.json` is missing and extension test files fail to load (0 tests). The full CI `check` was green. | Claude (build gate, #184) | Factory 8 runs `npm run postinstall --workspace extension` after setup; dependency install scripts stay disabled. A red evidence row with a "0 test" file is reproduced locally before it counts against a build. |
+
+## Stack pack: android-compose
+
+| Date | What happened | Caught by | Rule added (where) |
+|---|---|---|---|
+| 2026-11-30 | PulsePath's roadmap records Samsung Health Data SDK 1.1.0 and Health Connect facts an agent would get wrong: reads need a real device and Samsung Health developer mode, `getStartLocalDateTime()` is a function, several fields are nullable, heart rate needs paging, Health Connect 1.1.0 needs AGP 8.9.1+ and `compileSdk` 36. | PulsePath roadmap (owner) | Agents test against a fake `HealthSource`, never a device; the facts are in `packs/android-compose/platform-notes.md`. |
 
 ## App (kept in Family Guardian's `docs/factory-learnings.md`)
 

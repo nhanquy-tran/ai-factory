@@ -64,7 +64,7 @@ jobs:
           github_token: ${{ secrets.FACTORY_TOKEN || github.token }}
           claude_args: |
             --model ${{ env.MODEL }}
-            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(mkdir -p:*),Bash(npm run check),Bash(npm run build),Bash(${{ env.FC_CHECK }}),Bash(${{ env.FC_BUILD }}),Bash(npx vitest run:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git rm:*),Bash(git commit:*),Bash(git push),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh issue comment:*)"
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(mkdir -p:*),Bash(npm run check),Bash(npm run build),Bash(${{ env.FC_CHECK }}),Bash(${{ env.FC_BUILD }}),Bash(npx vitest run:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git rm:*),Bash(git commit:*),Bash(git push),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh issue comment:*)${{ env.FC_TOOLS_EXTRA }}"
             --disallowedTools "Edit(.env*),Write(.env*),Edit(.github/**),Write(.github/**),Edit(.factory/**),Write(.factory/**)"
       - name: Metrics (fixer)
         if: always()

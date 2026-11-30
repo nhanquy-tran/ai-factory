@@ -167,11 +167,11 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Follow these files exactly, in this order: ${{ steps.prompts.outputs.test_writer }}. Factory mode: ${{ env.MODE }}.
-            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.${{ env.FC_AGENT_COMMANDS && format(' {0}', env.FC_AGENT_COMMANDS) || '' }}
           claude_args: |
             --model ${{ env.MODEL }}
             --permission-mode default
-            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npm run:*),Bash(npm test:*),Bash(ls:*),Bash(mkdir:*),Bash(git status:*),Bash(git rm:*)"
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npm run:*),Bash(npm test:*),Bash(ls:*),Bash(mkdir:*),Bash(git status:*),Bash(git rm:*)${{ env.FC_TOOLS_EXTRA }}"
             --disallowedTools "Edit(.factory/**),Write(.factory/**)"
 
       - name: Transcript (test-writer)
@@ -197,12 +197,12 @@ jobs:
         if: env.MODE == 'full'
         run: |
           CHANGE="${{ steps.change.outputs.name }}"
-          DIR="acceptance/$CHANGE"
-          if [ -d "$DIR" ] && ls "$DIR"/*.test.ts > /dev/null 2>&1; then
-            if npx vitest run "$DIR" > /tmp/hidden-red.log 2>&1; then echo "result=fail (acceptance tests pass without the implementation)" >> "$GITHUB_OUTPUT"
+          DIR="$FC_ACCEPTANCE_DIR/$CHANGE"
+          if [ -d "$DIR" ] && ls "$DIR"/$FC_ACCEPTANCE_GLOB > /dev/null 2>&1; then
+            if ${FC_TEST_RUN:-npx vitest run} "$DIR" > /tmp/hidden-red.log 2>&1; then echo "result=fail (acceptance tests pass without the implementation)" >> "$GITHUB_OUTPUT"
             else echo "result=pass" >> "$GITHUB_OUTPUT"; fi
             mkdir -p /tmp/acceptance && cp -r "$DIR" /tmp/acceptance/ && rm -rf "$DIR"
-            echo "count=$(find "/tmp/acceptance/$CHANGE" -name '*.test.ts' | wc -l)" >> "$GITHUB_OUTPUT"
+            echo "count=$(find "/tmp/acceptance/$CHANGE" -name "$FC_ACCEPTANCE_GLOB" | wc -l)" >> "$GITHUB_OUTPUT"
           else
             echo "result=fail (no acceptance tests written)" >> "$GITHUB_OUTPUT"; echo "count=0" >> "$GITHUB_OUTPUT"
           fi
@@ -215,7 +215,7 @@ jobs:
           if git diff --cached --quiet; then echo "::error::Test writer produced no tests"; exit 1; fi
           git commit -m "test: scenarios for ${{ steps.change.outputs.name }} (#${ISSUE})"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          git diff --name-only HEAD~1 | grep -E '\.(test|spec)\.tsx?$' > /tmp/test-files.txt || true
+          git diff --name-only HEAD~1 | grep -E "$FC_TEST_PATTERN" > /tmp/test-files.txt || true
 
       - name: "Eval: tests fail before implementation"
         id: red
@@ -223,8 +223,8 @@ jobs:
         run: |
           FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
           if [ -z "${FILES// }" ]; then R="fail (no unit test files)"
-          elif npx vitest run $FILES > /tmp/red.log 2>&1; then R="fail (tests already pass without the implementation)"
-          elif grep -qE "No test files found|SyntaxError|Transform failed" /tmp/red.log; then R="fail (tests do not run, see the run log)"; cat /tmp/red.log
+          elif ${FC_TEST_RUN:-npx vitest run} $FILES > /tmp/red.log 2>&1; then R="fail (tests already pass without the implementation)"
+          elif grep -qE "$FC_TEST_NO_RUN" /tmp/red.log; then R="fail (tests do not run, see the run log)"; cat /tmp/red.log
           else R="pass (tests fail before implementation)"; fi
           echo "result=$R" >> "$GITHUB_OUTPUT"
 
@@ -240,9 +240,13 @@ jobs:
       - name: Developer guardrails
         id: guardrails
         run: |
-          DENY="Edit(**/*.test.ts),Write(**/*.test.ts),Edit(**/*.test.tsx),Write(**/*.test.tsx),Edit(docs/**),Write(docs/**),Edit(**/.env*),Write(**/.env*),Edit(.github/**),Write(.github/**),Edit(.factory/**),Write(.factory/**)"
+          # The test writer's files (tests.glob), then what no build agent may touch.
+          IFS=',' read -ra GLOBS <<< "$FC_TEST_GLOBS"
+          DENY=""
+          for g in "${GLOBS[@]}"; do DENY="$DENY${DENY:+,}Edit($g),Write($g)"; done
+          DENY="$DENY,Edit(docs/**),Write(docs/**),Edit(**/.env*),Write(**/.env*),Edit(.github/**),Write(.github/**),Edit(.factory/**),Write(.factory/**)"
           for f in "$FC_MIGRATIONS"/*.sql; do [ -e "$f" ] && DENY="$DENY,Edit($f),Write($f)"; done
-          if [ "$MODE" = "full" ]; then DENY="$DENY,Edit(acceptance/**),Write(acceptance/**)"; fi
+          if [ "$MODE" = "full" ]; then DENY="$DENY,Edit($FC_ACCEPTANCE_DIR/**),Write($FC_ACCEPTANCE_DIR/**)"; fi
           echo "deny=$DENY" >> "$GITHUB_OUTPUT"
 
       - name: Developer agent
@@ -258,12 +262,12 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Follow these files exactly, in this order: ${{ steps.prompts.outputs.developer }}. Factory mode: ${{ env.MODE }}.
-            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.${{ env.FC_AGENT_COMMANDS && format(' {0}', env.FC_AGENT_COMMANDS) || '' }}
             If a test looks wrong, STOP and write it under "## Test concerns" in NOTES.md; never work around a test in the code.
           claude_args: |
             --model ${{ env.MODEL }}
             --permission-mode default
-            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(mkdir -p:*),Bash(npm run:*),Bash(npm test:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npx openspec:*),Bash(npm install:*),Bash(ls:*),Bash(date:*),Bash(git status:*),Bash(git diff:*),Bash(git rm:*),Bash(bash .factory/core/packs:*),Bash(node .factory/core/packs:*)"
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(mkdir -p:*),Bash(npm run:*),Bash(npm test:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npx openspec:*),Bash(npm install:*),Bash(ls:*),Bash(date:*),Bash(git status:*),Bash(git diff:*),Bash(git rm:*),Bash(bash .factory/core/packs:*),Bash(node .factory/core/packs:*)${{ env.FC_TOOLS_EXTRA }}"
             --disallowedTools "${{ steps.guardrails.outputs.deny }}"
 
       - name: Transcript (developer)
@@ -321,7 +325,7 @@ jobs:
         run: |
           FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
           if [ -z "${FILES// }" ]; then R="fail (no unit test files)"
-          elif npx vitest run $FILES > /tmp/green.log 2>&1; then R="pass"
+          elif ${FC_TEST_RUN:-npx vitest run} $FILES > /tmp/green.log 2>&1; then R="pass"
           else R="fail (see the run log)"; tail -n 40 /tmp/green.log; fi
           echo "result=$R" >> "$GITHUB_OUTPUT"
           # Agents may only read inside the workspace; .factory/tmp/ is git-ignored.
@@ -343,13 +347,13 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Follow these files exactly, in this order: ${{ steps.prompts.outputs.debugger }}.
-            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.${{ env.FC_AGENT_COMMANDS && format(' {0}', env.FC_AGENT_COMMANDS) || '' }}
             Gate output: .factory/tmp/gate-tail.txt, .factory/tmp/check.log and .factory/tmp/green.log.
           claude_args: |
             --model ${{ env.MODEL }}
             --permission-mode default
-            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(mkdir -p:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npm run:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git rm:*),Bash(ls:*),Bash(bash .factory/core/packs:*),Bash(node .factory/core/packs:*)"
-            --disallowedTools "Edit(docs/**),Write(docs/**),Edit(.github/**),Write(.github/**),Edit(.factory/core/**),Write(.factory/core/**),Edit(.factory/config.yml),Edit(.factory/overlay/**),Bash(git rm ${{ env.FC_MIGRATIONS }}:*)${{ env.MODE == 'full' && ',Edit(acceptance/**),Write(acceptance/**)' || '' }}"
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(mkdir -p:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npm run:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git rm:*),Bash(ls:*),Bash(bash .factory/core/packs:*),Bash(node .factory/core/packs:*)${{ env.FC_TOOLS_EXTRA }}"
+            --disallowedTools "Edit(docs/**),Write(docs/**),Edit(.github/**),Write(.github/**),Edit(.factory/core/**),Write(.factory/core/**),Edit(.factory/config.yml),Edit(.factory/overlay/**),Bash(git rm ${{ env.FC_MIGRATIONS }}:*)${{ env.MODE == 'full' && format(',Edit({0}/**),Write({0}/**)', env.FC_ACCEPTANCE_DIR) || '' }}"
 
       - name: Transcript (debugger)
         if: always() && steps.debugger.outputs.execution_file != ''
@@ -381,7 +385,7 @@ jobs:
           done < /tmp/test-files.txt
           PROTECTED=$(git diff --cached --name-status "${{ steps.tests.outputs.sha }}" | node .factory/core/scripts/protected-paths.mjs || true)
           FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
-          if npx vitest run $FILES > /tmp/green.log 2>&1; then G="pass"; else G="fail (after debugging)"; tail -n 40 /tmp/green.log; fi
+          if ${FC_TEST_RUN:-npx vitest run} $FILES > /tmp/green.log 2>&1; then G="pass"; else G="fail (after debugging)"; tail -n 40 /tmp/green.log; fi
           if (eval "$FC_CHECK") > /tmp/check.log 2>&1 && bash .factory/core/scripts/pack-gates.sh >> /tmp/check.log 2>&1 && (eval "$FC_BUILD") > /tmp/build.log 2>&1; then C="pass"; else C="fail (after debugging)"; fi
           tail -n 40 /tmp/check.log /tmp/build.log > /tmp/gate-tail.txt 2>/dev/null || true
           node .factory/core/scripts/coverage-table.mjs > /tmp/coverage.md 2>/dev/null || rm -f /tmp/coverage.md
@@ -397,8 +401,8 @@ jobs:
         run: |
           CHANGE="${{ steps.change.outputs.name }}"
           if [ -d "/tmp/acceptance/$CHANGE" ]; then
-            mkdir -p acceptance && cp -r "/tmp/acceptance/$CHANGE" acceptance/
-            if npx vitest run "acceptance/$CHANGE" > /tmp/hidden.log 2>&1; then R="pass (${{ steps.hidden_red.outputs.count }} hidden tests)"
+            mkdir -p "$FC_ACCEPTANCE_DIR" && cp -r "/tmp/acceptance/$CHANGE" "$FC_ACCEPTANCE_DIR/"
+            if ${FC_TEST_RUN:-npx vitest run} "$FC_ACCEPTANCE_DIR/$CHANGE" > /tmp/hidden.log 2>&1; then R="pass (${{ steps.hidden_red.outputs.count }} hidden tests)"
             else R="fail (hidden acceptance tests fail, see the run log)"; tail -n 40 /tmp/hidden.log; fi
           else R="fail (no acceptance tests)"; fi
           mkdir -p .factory/tmp && cp /tmp/hidden.log .factory/tmp/ 2>/dev/null || true
@@ -422,12 +426,12 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Follow these files exactly, in this order: ${{ steps.prompts.outputs.debugger }}. Work in hidden-test mode.
-            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
-            Hidden tests: acceptance/${{ steps.change.outputs.name }}/. Output: .factory/tmp/hidden.log.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.${{ env.FC_AGENT_COMMANDS && format(' {0}', env.FC_AGENT_COMMANDS) || '' }}
+            Hidden tests: ${{ env.FC_ACCEPTANCE_DIR }}/${{ steps.change.outputs.name }}/. Output: .factory/tmp/hidden.log.
           claude_args: |
             --model ${{ env.MODEL }}
             --permission-mode default
-            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(mkdir -p:*),Bash(npx vitest run:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*)"
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(mkdir -p:*),Bash(npx vitest run:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*)${{ env.FC_TOOLS_EXTRA }}"
 
       - name: Keep only the verdict
         id: hidden_verdict_result
@@ -471,12 +475,12 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Follow these files exactly, in this order: ${{ steps.prompts.outputs.verifier }}.
-            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.${{ env.FC_AGENT_COMMANDS && format(' {0}', env.FC_AGENT_COMMANDS) || '' }}
             Write the result to openspec/changes/${{ steps.change.outputs.name }}/VERIFY.md (first line VERIFY: PASS or VERIFY: CRITICAL).
           claude_args: |
             --model ${{ env.MODEL }}
             --permission-mode default
-            --allowedTools "Read,Glob,Grep,Write,Skill,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(mkdir -p:*),Bash(npx openspec:*),Bash(openspec:*),Bash(npx vitest run:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*)"
+            --allowedTools "Read,Glob,Grep,Write,Skill,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(ls:*),Bash(mkdir -p:*),Bash(npx openspec:*),Bash(openspec:*),Bash(npx vitest run:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*)${{ env.FC_TOOLS_EXTRA }}"
 
       - name: Transcript (verifier)
         if: always() && steps.verifier.outputs.execution_file != ''

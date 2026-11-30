@@ -2,7 +2,7 @@
 
 Reusable GitHub workflows, gates and agent prompts that turn approved OpenSpec changes into tested pull requests. One factory, many apps: each app keeps a small config, thin caller workflows and its own rules; the factory lives here and is released with version tags.
 
-Used by Family Guardian, Waypoint and Family Chores. Control pane: https://nhanquy-tran.github.io/ai-factory/ (switch between projects in the header).
+Used by Family Guardian, Waypoint and Family Chores (npm, TypeScript, Vitest) and, from PulsePath on, Android apps built with Gradle (Kotlin, Jetpack Compose). Control pane: https://nhanquy-tran.github.io/ai-factory/ (switch between projects in the header).
 
 **Add an app:** `npx -y github:nhanquy-tran/ai-factory#v1 init`, then `setup-repo` and `doctor` ([docs/adopting.md](docs/adopting.md)).
 
@@ -26,6 +26,8 @@ Used by Family Guardian, Waypoint and Family Chores. Control pane: https://nhanq
 
 Build agents run Claude Code against DeepSeek's Anthropic-compatible API by default; reviews run on Claude, so a different model family checks the code. Both are set per app in `.factory/config.yml`: producing agents (spec writer, test writer, developer, debugger, verifier, docs writer, fixer) use `models.build`, checking agents (reviewers, architect, architecture steward) use `models.review`.
 
+The stack is set per app too: `commands` (check, build), `tests` (the command that runs test files, the test file globs, the hidden acceptance folder) and `tools.allow` (extra commands the agents may run). The defaults are the npm and Vitest values; the `android-compose` pack holds the Gradle ones.
+
 Family Guardian's extras are behind switches in `features` (all off by default): `full_mode_label`, `spec_in_actions`, `watchdog`, `evidence`, `docs_job`, `architecture_check`, `claude_fixer`; `mode: full` turns on hidden acceptance tests and the verifier for every build. Apps that do not set them run exactly as before.
 
 ## Layout
@@ -34,7 +36,8 @@ Family Guardian's extras are behind switches in `features` (all off by default):
 .github/workflows/   reusable workflows (workflow_call) and the factory's own CI
 agents/              core role prompts (spec writer, architect, test writer, developer, debugger, verifier, reviewers,
                      docs writer, architecture steward)
-packs/<stack>/       stack packs: extra gates, CI checks, rules and platform notes (nextjs-supabase, extension-wxt)
+packs/<stack>/       stack packs: extra gates, CI checks, rules and platform notes (nextjs-supabase, extension-wxt,
+                     android-compose)
 scripts/             gates, evals, scheduler, metrics, config loader, with tests
 dashboard/           the control pane (GitHub Pages)
 templates/app/       caller workflows and config for an app
@@ -44,7 +47,7 @@ docs/                factory decisions, learnings and how to adopt the factory
 
 ## Adopting
 
-See [docs/adopting.md](docs/adopting.md). In short: add `.factory/config.yml`, copy `templates/app/.github/workflows/*`, add `.factory/core/` and `.factory/tmp/` to `.gitignore`, and keep `.github/actions/setup` (Node and dependencies).
+See [docs/adopting.md](docs/adopting.md). In short: add `.factory/config.yml`, copy `templates/app/.github/workflows/*`, add `.factory/core/` and `.factory/tmp/` to `.gitignore`, and keep `.github/actions/setup` (Node and dependencies, or Java, the Android SDK and Gradle for an Android app).
 
 ## Releasing
 

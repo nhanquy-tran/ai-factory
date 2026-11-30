@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { envLines, loadConfig, roleFiles } from "./config.mjs";
+import { envLines, globToRegex, loadConfig, roleFiles } from "./config.mjs";
 
 describe("loadConfig", () => {
   it("fills defaults and keeps app values", () => {
@@ -68,6 +68,64 @@ describe("envLines", () => {
     expect(env.FC_CLAUDE_FIXER).toBe("on");
     for (const k of ["FC_FULL_MODE_LABEL", "FC_WATCHDOG", "FC_EVIDENCE", "FC_DOCS_JOB", "FC_ARCHITECTURE_CHECK"]) expect(env[k]).toBe("off");
     expect(env.FC_PREPARE).toBe("npm run postinstall --workspace extension --if-present");
+  });
+});
+
+describe("tests and tools", () => {
+  const envOf = (raw) => Object.fromEntries(envLines(loadConfig(raw).config, "app").map((l) => l.split(/=(.*)/s).slice(0, 2)));
+
+  it("defaults to today's Vitest values and adds nothing to the agents' allowlists or prompts", () => {
+    const env = envOf({});
+    expect(env.FC_TEST_RUN).toBe("npx vitest run");
+    expect(env.FC_TEST_GLOBS).toBe("**/*.test.ts,**/*.test.tsx");
+    expect(env.FC_TEST_PATTERN).toBe("\\.(test|spec)\\.tsx?$");
+    expect(env.FC_ACCEPTANCE_DIR).toBe("acceptance");
+    expect(env.FC_ACCEPTANCE_GLOB).toBe("*.test.ts");
+    expect(env.FC_TEST_NO_RUN).toBe("No test files found|SyntaxError|Transform failed");
+    expect(env.FC_TOOLS_EXTRA).toBe("");
+    expect(env.FC_AGENT_COMMANDS).toBe("");
+    const re = new RegExp(env.FC_TEST_PATTERN);
+    expect(["a/b.test.ts", "a/b.spec.tsx"].every((f) => re.test(f))).toBe(true);
+    expect(re.test("a/b.ts")).toBe(false);
+  });
+
+  it("derives the pattern from the glob for a Gradle app and tells the agents its commands", () => {
+    const env = envOf({
+      commands: { check: "./gradlew check", build: "./gradlew assembleDebug" },
+      tests: { run: "bash .factory/core/packs/android-compose/gradle-test.sh", glob: ["**/src/test/**/*Test.kt"], acceptance_dir: "app/src/test/kotlin/acceptance", acceptance_glob: "*Test.kt" },
+      tools: { allow: ["Bash(./gradlew:*)"] },
+    });
+    const re = new RegExp(env.FC_TEST_PATTERN);
+    expect(re.test("app/src/test/kotlin/com/x/RoadmapTest.kt")).toBe(true);
+    expect(re.test("core/data/src/test/java/FakeHealthSourceTest.kt")).toBe(true);
+    expect(re.test("app/src/main/kotlin/com/x/Roadmap.kt")).toBe(false);
+    expect(re.test("app/src/androidTest/kotlin/com/x/UiTest.kt")).toBe(false);
+    expect(env.FC_TOOLS_EXTRA).toBe(",Bash(bash .factory/core/packs/android-compose/gradle-test.sh:*),Bash(./gradlew:*)");
+    expect(env.FC_AGENT_COMMANDS).toContain("`./gradlew check`");
+    expect(env.FC_AGENT_COMMANDS).toContain("`app/src/test/kotlin/acceptance/<change>/*Test.kt`");
+  });
+
+  it("keeps an explicit pattern", () => {
+    expect(envOf({ tests: { glob: ["**/*_test.py"], pattern: "_test\\.py$" } }).FC_TEST_PATTERN).toBe("_test\\.py$");
+  });
+
+  it("turns globs into path regexes", () => {
+    expect(globToRegex("**/*.test.ts")).toBe("(^|/)[^/]*\\.test\\.ts$");
+    expect(globToRegex("src/**/x?.kt")).toBe("src/(.*/)?x[^/]\\.kt$");
+  });
+
+  it("rejects an empty run command, a broken regex, an empty glob and an allowlist entry with a comma", () => {
+    const { problems } = loadConfig({ tests: { run: "", pattern: "(", glob: [] }, tools: { allow: ["Bash(a:*),Bash(b:*)"] } });
+    expect(problems).toEqual([
+      "tests.run is empty: the red and green gates cannot run the tests",
+      "tests.pattern is not a valid regular expression",
+      "tests.glob must be a non-empty list",
+      "tools.allow must be a list of allowlist entries without commas or quotes, e.g. Bash(./gradlew:*)",
+    ]);
+    expect(loadConfig({ tests: { run: 'bash "x", y', glob: ["a,b"] } }).problems).toEqual([
+      "tests.run must not contain commas or double quotes (it goes into the agents' allowlist)",
+      "tests.glob entries must be text without commas or quotes",
+    ]);
   });
 });
 

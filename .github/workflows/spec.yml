@@ -102,7 +102,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Follow these files exactly, in this order: ${{ steps.prompts.outputs.spec_writer }}. Factory mode: ${{ env.MODE }}.
-            Repository: ${{ github.repository }}. Issue number: ${{ env.ISSUE }}.
+            Repository: ${{ github.repository }}. Issue number: ${{ env.ISSUE }}.${{ env.FC_AGENT_COMMANDS && format(' {0}', env.FC_AGENT_COMMANDS) || '' }}
           claude_args: |
             --model ${{ env.MODEL }}
             --permission-mode default

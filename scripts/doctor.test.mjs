@@ -105,6 +105,33 @@ describe("localChecks", () => {
     expect(failed(results)).toBe(false);
     expect(results.find((r) => r.level === "warn").msg).toMatch(/factory-scheduler\.yml, factory-sync\.yml/);
   });
+
+  describe("Gradle (Android) app", () => {
+    beforeEach(() => {
+      rmSync(root, { recursive: true, force: true });
+      cpSync(join(CORE, "test/fixtures/android-app"), root, { recursive: true });
+    });
+
+    it("passes right after init and the openspec install", () => {
+      onboarded();
+      const results = localChecks(root);
+      expect(fails(results)).toEqual([]);
+      expect(results.filter((r) => r.level === "warn")).toEqual([]);
+    });
+
+    it("flags a missing wrapper, Vitest tests and a setup action without Java", () => {
+      onboarded();
+      rmSync(join(root, "gradlew"));
+      edit(".factory/config.yml", (t) => t.replace(/^tests:\n(?: {2}.*\n)+/m, ""));
+      edit(".github/actions/setup/action.yml", () => "name: Setup\nruns:\n  using: composite\n  steps: []\ninputs:\n  ignore-scripts:\n    default: 'false'\n");
+      const results = localChecks(root);
+      expect(fails(results)).toEqual([
+        "gradlew is missing: the gates run ./gradlew (commit the Gradle wrapper)",
+        expect.stringMatching(/^tests\.run is the Vitest default in a Gradle app/),
+      ]);
+      expect(results.some((r) => r.level === "warn" && /installs no JDK/.test(r.msg))).toBe(true);
+    });
+  });
 });
 
 describe("workflowRefs", () => {
