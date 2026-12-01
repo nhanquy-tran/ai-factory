@@ -561,7 +561,7 @@ function buildIssueModels() {
     const step = AGENT_STEP[m.agent] || (/reviewer$/.test(m.agent) ? (isBuildPr(n, m.target) ? "build-review" : "spec-review")
       : m.agent === "debugger" || onBuild ? "build-fix" : "spec-fix");
     measured.add(`${m.run_id}:${m.agent === "fixer" ? "fix" : "factory"}`);
-    model(n).acts.push({ step, start: end - (m.duration_ms || 0), end, cost: m.cost_usd || 0, turns: m.turns || 0, run: m.run_id, attempt: m.run_attempt || 1, ok: !m.is_error && !failedRuns.has(m.run_id), url: m.url, agent: m.agent });
+    model(n).acts.push({ step, start: end - (m.duration_ms || 0), end, cost: m.cost_usd || 0, turns: m.turns || 0, run: m.run_id, attempt: m.run_attempt || 1, ok: !m.is_error && !failedRuns.has(m.run_id), url: m.url, agent: m.agent, local: m.provider === "claude-local" });
   }
 
   // Runs that posted no metrics: @claude fix rounds (before they were measured) and factory runs that failed early.
@@ -646,7 +646,14 @@ function deriveIssue(m) {
   m.e2e = Number.isFinite(m.start) ? m.end - m.start : null;
   m.waitMs = sumOf(Object.values(m.waits), (w) => w.end - w.from);
 
-  const runsOf = (steps) => new Set(m.acts.filter((a) => steps.includes(a.step)).map((a) => a.run)).size;
+  // Attempts at a phase: an Actions run holds all its steps; on the laptop each sub-agent is its own run, so a
+  // test writer plus a developer is one attempt and a second developer is a retry.
+  const runsOf = (steps) => {
+    const acts = m.acts.filter((a) => steps.includes(a.step));
+    const actions = new Set(acts.filter((a) => !a.local).map((a) => a.run)).size;
+    const local = Math.max(0, ...steps.map((s) => acts.filter((a) => a.local && a.step === s).length));
+    return actions + local;
+  };
   const reruns = [...new Map(m.acts.map((a) => [a.run, a.attempt])).values()].reduce((s, x) => s + x - 1, 0);
   m.retry = {
     spec: Math.max(0, runsOf(["spec"]) - 1),
