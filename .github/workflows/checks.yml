@@ -23,7 +23,9 @@ jobs:
           FACTORY_REF: ${{ inputs.factory_ref }}
         run: |
           rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
-          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          # Config from the base branch: a PR must not loosen the gates it is checked by.
+          BASE_REF="${GITHUB_BASE_REF:-main}" bash .factory/core/scripts/base-config.sh "$RUNNER_TEMP/factory-config.yml"
+          yq -o=json '.' "$RUNNER_TEMP/factory-config.yml" > "$RUNNER_TEMP/factory-config.json"
           node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup
       - name: Spec eval for every change in this PR
@@ -55,7 +57,9 @@ jobs:
           FACTORY_REF: ${{ inputs.factory_ref }}
         run: |
           rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
-          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          # Config from the base branch: a PR must not loosen the gates it is checked by.
+          BASE_REF="${GITHUB_BASE_REF:-main}" bash .factory/core/scripts/base-config.sh "$RUNNER_TEMP/factory-config.yml"
+          yq -o=json '.' "$RUNNER_TEMP/factory-config.yml" > "$RUNNER_TEMP/factory-config.json"
           node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
       - name: Pack CI and gates
         env:
