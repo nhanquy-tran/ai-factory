@@ -93,6 +93,12 @@ ${requirement("Limits are stored per child")}`);
     put("openspec/changes/a/specs/daily-limits/spec.md", `## MODIFIED Requirements\n\n${requirement("Limits are stored per child", 13)}`);
     expect(lintChange({ root, change: "a", light: true }).problems).toContain("13 scenarios; the light-mode limit is 12 (split the issue)");
     expect(lintChange({ root, change: "a", light: false }).problems).toEqual([]);
+    process.env.FC_SPEC_RULES = JSON.stringify({ light_scenarios: 40 });
+    try {
+      expect(lintChange({ root, change: "a", light: true }).problems).toEqual([]);
+    } finally {
+      delete process.env.FC_SPEC_RULES;
+    }
     put("openspec/changes/a/specs/daily-limits/spec.md", `## MODIFIED Requirements\n\n${requirement("Limits are stored per child", 12)}`);
     expect(lintChange({ root, change: "a", light: true }).problems).toEqual([]);
   });

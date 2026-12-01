@@ -75,6 +75,8 @@ export const defaultSpecRules = () => ({
   max_names: MAX_NAMES,
   warn_names: WARN_NAMES,
   max_pages: MAX_PAGES,
+  light_scenarios: LIGHT_SCENARIOS,
+  full_scenarios: 30,
   page_pattern: "apps/web/src/app/[\\w./()[\\]-]*page\\.tsx",
   ui_pattern: `\\.tsx\\b|${escapeRe(webRoot())}/app/`,
   data_pattern: `${escapeRe(migrationsPath())}|lib\\/data\\/|\\bRLS\\b|\\.from\\(|\\.rpc\\(`,
@@ -188,7 +190,7 @@ export function lintChange({ root = ".", change, light = false, risky = false, r
     }
   }
 
-  const limit = light ? LIGHT_SCENARIOS : 30;
+  const limit = light ? rules.light_scenarios : rules.full_scenarios;
   if (scenarios > limit) problems.push(`${scenarios} scenarios; the ${light ? "light-mode" : "full-mode"} limit is ${limit} (split the issue)`);
 
   const mine = changedRequirements(root, change);

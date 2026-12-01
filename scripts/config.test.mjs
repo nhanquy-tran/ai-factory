@@ -196,7 +196,7 @@ describe("spec rules and risk", () => {
       "spec.ui_pattern is not a valid regular expression",
       "spec.page_pattern must be one line of text",
       'spec.wiring_lines must be a list of labels ending in a colon, e.g. ["Navigation:"]',
-      "spec.size is not a known key (max_names, warn_names, max_pages, page_pattern, ui_pattern, data_pattern, module_pattern, wiring_lines, access_lines)",
+      "spec.size is not a known key (max_names, warn_names, max_pages, light_scenarios, full_scenarios, page_pattern, ui_pattern, data_pattern, module_pattern, wiring_lines, access_lines)",
     ]);
     expect(loadConfig({ spec: [] }).problems).toEqual(["spec must be a mapping"]);
   });

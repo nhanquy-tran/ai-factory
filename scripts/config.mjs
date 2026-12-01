@@ -89,6 +89,8 @@ export const SPEC_KEYS = {
   max_names: "number",
   warn_names: "number",
   max_pages: "number",
+  light_scenarios: "number",
+  full_scenarios: "number",
   page_pattern: "regex",
   ui_pattern: "regex",
   data_pattern: "regex",
