@@ -6,7 +6,7 @@
 // Usage: ai-factory gates [--base main] [--tests <sha>] [--change <name>] [--no-red] [--post <pr>]
 //        [--metrics test-writer=tokens/ms,developer=tokens/ms]
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { envLines } from "./config.mjs";
@@ -68,12 +68,16 @@ export function guard({ git, testsSha, mergeBase, testFiles, config }) {
   return { ok: false, text: `fail (${changed.length ? `tests changed after ${testsSha.slice(0, 7)}: ${changed.join(" ")}` : ""}${changed.length && prot.length ? "; " : ""}${prot.length ? `protected: ${prot.join(" ")}` : ""})` };
 }
 
-// node_modules folders the red worktree needs (npm workspaces keep them at the root and in apps/*, packages/*).
-function linkModules(root, wt) {
-  const cands = ["node_modules", ...["apps", "packages"].flatMap((d) => (existsSync(join(root, d)) ? readdirSync(join(root, d)).map((s) => join(d, s, "node_modules")) : []))];
-  for (const rel of cands) {
+// Ignored files the red worktree needs to run tests like the main checkout does: installed node_modules
+// (npm workspaces keep them at the root and in apps/*, packages/*), the cloned factory core (test commands
+// such as the Gradle runner live there) and Gradle's local.properties (SDK path). Without them the tests
+// would fail for the wrong reason and red would pass falsely.
+export function prepareWorktree(root, wt) {
+  const linked = ["node_modules", ".factory/core", ...["apps", "packages"].flatMap((d) => (existsSync(join(root, d)) ? readdirSync(join(root, d)).map((s) => join(d, s, "node_modules")) : []))];
+  for (const rel of linked) {
     if (existsSync(join(root, rel)) && !existsSync(join(wt, rel)) && existsSync(join(wt, rel, ".."))) symlinkSync(join(root, rel), join(wt, rel), "junction");
   }
+  if (existsSync(join(root, "local.properties")) && !existsSync(join(wt, "local.properties"))) copyFileSync(join(root, "local.properties"), join(wt, "local.properties"));
 }
 
 // Runs the test writer's tests on the tests commit alone: they must fail there, or they test nothing new.
@@ -81,7 +85,7 @@ export function redCheck({ root, git, testsSha, testFiles, config, env, shell = 
   const wt = mkdtempSync(join(tmpdir(), "factory-red-"));
   try {
     git("worktree", "add", "--detach", wt, testsSha);
-    linkModules(root, wt);
+    prepareWorktree(root, wt);
     const r = shell(wt, env)(`${config.tests.run} ${testFiles.join(" ")}`);
     if (r.ok) return { ok: false, text: "fail (tests already pass without the implementation)" };
     if (new RegExp(config.tests.no_run).test(r.out)) return { ok: false, text: "fail (tests do not run on the tests commit)", out: r.out };
@@ -140,6 +144,9 @@ export function runGates(root, opts = {}, deps = {}) {
   const shell = deps.shell ?? shellIn;
   const sh = shell(root, env);
 
+  if (/\.factory\/core\//.test(`${config.tests.run} ${config.commands.check}`) && !existsSync(join(root, ".factory/core"))) {
+    throw new Error("the test or check command uses .factory/core/, which is missing: run npm run factory:core (or clone the factory there) first");
+  }
   if (git("status", "--porcelain")) throw new Error("the worktree has uncommitted changes; commit them first (the gates check commits)");
   const base = opts.base ?? "main";
   const mergeBase = git("merge-base", base, "HEAD");

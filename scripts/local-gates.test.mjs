@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { evidence, findTestsCommit, gitIn, parseMetrics, passed, resolveChange, runGates } from "./local-gates.mjs";
+import { evidence, findTestsCommit, gitIn, parseMetrics, passed, prepareWorktree, resolveChange, runGates } from "./local-gates.mjs";
 
 // A real git repo: an app whose "tests" are .check.mjs files run by a tiny runner, so the gates run end to end.
 let root;
@@ -26,6 +26,7 @@ tests: { run: "node runner.mjs", glob: ["**/*.check.mjs"], no_run: "NO TESTS" }
 const SPEC = "## ADDED Requirements\n\n### Requirement: Adds\nThe sum SHALL be right.\n\n#### Scenario: adds two numbers\n- **WHEN** 1 and 2 are added\n- **THEN** the result is 3\n";
 const TEST = 'import { add } from "./add.mjs";\n// test("adds two numbers")\nif (add(1, 2) !== 3) process.exit(1);\n';
 
+// These tests create real git repos and worktrees; git is slow to start on Windows under load.
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "gates-"));
   git = gitIn(root);
@@ -42,15 +43,15 @@ beforeEach(() => {
   commit("test: scenarios for add-numbers (#1)");
   put("add.mjs", "export const add = (a, b) => a + b;\n");
   commit("feat: add numbers (#1)");
-});
+}, 60_000);
 afterEach(() => {
   try {
     git("worktree", "prune");
   } catch {}
   rmSync(root, { recursive: true, force: true });
-});
+}, 60_000);
 
-describe("runGates on a real branch", () => {
+describe("runGates on a real branch", { timeout: 120_000 }, () => {
   it("passes a test-first branch end to end, including the red check", () => {
     const r = runGates(root);
     expect(r).toMatchObject({
@@ -115,7 +116,31 @@ describe("runGates on a real branch", () => {
   });
 });
 
-describe("helpers", () => {
+describe("prepareWorktree", { timeout: 60_000 }, () => {
+  it("links node_modules and the factory core and copies local.properties into the red worktree", () => {
+    const wt = mkdtempSync(join(tmpdir(), "wt-"));
+    try {
+      put("node_modules/x/index.js", "");
+      put(".factory/core/packs/p/run.sh", "echo run");
+      put("local.properties", "sdk.dir=/sdk\n");
+      mkdirSync(join(wt, ".factory"), { recursive: true });
+      prepareWorktree(root, wt);
+      expect(existsSync(join(wt, "node_modules/x/index.js"))).toBe(true);
+      expect(readFileSync(join(wt, ".factory/core/packs/p/run.sh"), "utf8")).toBe("echo run");
+      expect(readFileSync(join(wt, "local.properties"), "utf8")).toBe("sdk.dir=/sdk\n");
+    } finally {
+      rmSync(wt, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to run when the test command needs a missing factory core", () => {
+    put(".factory/config.yml", CONFIG.replace('run: "node runner.mjs"', 'run: "bash .factory/core/packs/p/run.sh"'));
+    commit("chore: gradle-style runner");
+    expect(() => runGates(root)).toThrow(/run npm run factory:core/);
+  });
+});
+
+describe("helpers", { timeout: 60_000 }, () => {
   it("finds the newest test commit and the archived change", () => {
     const base = git("merge-base", "main", "HEAD");
     expect(findTestsCommit(git, base)).toBe(git("rev-parse", "HEAD~1"));
