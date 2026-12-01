@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { doctor, failed, setupRepo } from "./doctor.mjs";
-import { collect, postUsage, sessionDirs } from "./claude-usage.mjs";
+import { collect, postUsage, prForChange, sessionDirs } from "./claude-usage.mjs";
 import { evidence, parseMetrics, passed, runGates } from "./local-gates.mjs";
 import { FEATURE_CALLERS, REPO, init, writeAgents } from "./onboard.mjs";
 
@@ -41,6 +41,8 @@ export function parseArgs(argv) {
     const a = argv[i];
     if (!a.startsWith("--")) opts._.push(a);
     else if (["--full", "--dry-run", "--local", "--no-install", "--no-red"].includes(a)) opts[a.slice(2)] = true;
+    // An option with no value (last, or followed by another option) is a switch: `usage --post --issue 39`.
+    else if (i + 1 >= argv.length || argv[i + 1].startsWith("--")) opts[a.slice(2)] = true;
     else opts[a.slice(2)] = argv[++i];
   }
   return opts;
@@ -84,6 +86,7 @@ export function main(argv, root = process.cwd()) {
     return failed(results) ? 1 : 0;
   }
   if (cmd === "gates") {
+    if (opts.post === true) throw new Error("gates --post needs the PR number: gates --post <pr>");
     const r = runGates(root, { base: opts.base, tests: opts.tests, change: opts.change, red: !opts["no-red"] });
     r.number = opts.post ? Number(opts.post) : undefined;
     const text = evidence(r, parseMetrics(opts.metrics));
@@ -139,6 +142,8 @@ export function main(argv, root = process.cwd()) {
     if (records.some((r) => !r.priced)) console.log("\nSome runs used a model without a price; they count as $0.");
     if (opts.post) {
       const fallback = opts.issue ? Number(opts.issue) : undefined;
+      const prs = JSON.parse(ghRun(["pr", "list", "--repo", repo, "--state", "all", "--limit", "500", "--json", "number,headRefName"]) || "[]");
+      for (const r of records) if (!r.number && r.role === "developer") r.number = prForChange(r.description, prs);
       const done = postUsage(records, { repo, fallback, gh: ghRun });
       for (const d of done) console.log(` ${d}`);
       console.log(done.length ? "" : "\nNothing new to post.");

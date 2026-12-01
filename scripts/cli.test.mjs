@@ -22,6 +22,16 @@ describe("parseArgs", () => {
   it("separates flags, valued options and words", () => {
     expect(parseArgs(["init", "--ref", "v2", "--full", "--feature", "watchdog"])).toEqual({ _: ["init"], ref: "v2", full: true, feature: "watchdog" });
   });
+
+  it("treats an option without a value as a switch (usage --post --issue 39)", () => {
+    expect(parseArgs(["usage", "--post", "--issue", "39"])).toEqual({ _: ["usage"], post: true, issue: "39" });
+    expect(parseArgs(["usage", "--issue", "39", "--post"])).toEqual({ _: ["usage"], post: true, issue: "39" });
+    expect(parseArgs(["gates", "--post", "12"])).toEqual({ _: ["gates"], post: "12" });
+  });
+
+  it("refuses gates --post without a PR number", () => {
+    expect(() => main(["gates", "--post"], process.cwd())).toThrow(/needs the PR number/);
+  });
 });
 
 describe("main", () => {

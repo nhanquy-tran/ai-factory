@@ -2,7 +2,23 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { classify, collect, metricsJson, postUsage, priceUsage, sessionDirs, usageOf } from "./claude-usage.mjs";
+import { classify, collect, metricsJson, postUsage, prForChange, priceUsage, sessionDirs, usageOf } from "./claude-usage.mjs";
+
+describe("prForChange", () => {
+  it("finds the PR of a change named in the description, only when exactly one branch matches", () => {
+    const prs = [
+      { number: 16, headRefName: "feat/data-sync" },
+      { number: 5, headRefName: "feat/samsung-health-source" },
+      { number: 70, headRefName: "feat/44-body-goal-header" },
+      { number: 80, headRefName: "spec/goals" },
+      { number: 81, headRefName: "feat/goals" },
+    ];
+    expect(prForChange("Build data-sync change", prs)).toBe(16);
+    expect(prForChange("Build body-goal-header change", prs)).toBe(70);
+    expect(prForChange("Build goals change", prs)).toBeUndefined();
+    expect(prForChange("Write M3 engine specs", prs)).toBeUndefined();
+  });
+});
 
 const msg = (id, model, usage, extra = {}) => ({ type: "assistant", timestamp: extra.at ?? "2026-12-01T10:00:00Z", isSidechain: extra.side, message: { id, model, usage } });
 const U = (o) => ({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...o });
