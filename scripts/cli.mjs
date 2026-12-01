@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // npx -y github:nhanquy-tran/ai-factory#v1 <init|setup-repo|doctor> [options]   (docs/adopting.md)
-import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { doctor, failed, setupRepo } from "./doctor.mjs";
 import { collect, postUsage, prForChange, sessionDirs } from "./claude-usage.mjs";
 import { evidence, parseMetrics, passed, runGates } from "./local-gates.mjs";
-import { FEATURE_CALLERS, REPO, init, writeAgents } from "./onboard.mjs";
+import { CORE, FEATURE_CALLERS, REPO, init, writeAgents } from "./onboard.mjs";
 
 const BUF = 64 * 1024 * 1024;
 const ghRun = (args, input) =>
@@ -29,6 +29,7 @@ const HELP = `AI factory (${REPO})
   gates       run the build's gates on a locally built branch; exit 1 on a failure
                 --base main  --tests <sha>  --change <name>  --no-red  --post <pr>  --metrics test-writer=tokens/ms,...
   agents      rewrite .claude/agents pointers from .factory/config.yml (models.local)
+  eval        the spec gate or coverage eval with the app's settings   spec <change> | coverage <change> <tests...>
   start       mark an issue as being built locally (board column in-progress)   <issue>
   usage       Claude Code work on this repo at public API prices, from the laptop's transcripts
                 --post (comments factory-metrics for the control pane)  --issue <n> (for project-level work)
@@ -118,6 +119,12 @@ export function main(argv, root = process.cwd()) {
   if (cmd === "agents") {
     for (const a of writeAgents(root)) console.log(` wrote ${a}`);
     return 0;
+  }
+  if (cmd === "eval") {
+    // The spec gate and coverage eval by hand. This package has the core's dependencies, so the eval
+    // loads the app's .factory/config.yml itself.
+    const r = spawnSync(process.execPath, [join(CORE, "scripts/factory-eval.mjs"), ...opts._.slice(1)], { cwd: root, stdio: "inherit", env: process.env });
+    return r.status ?? 1;
   }
   if (cmd === "start") {
     const repo = opts.repo ?? originRepo(root);

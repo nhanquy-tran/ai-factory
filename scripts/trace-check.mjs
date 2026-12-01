@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { ensureAppEnv } from "./app-config.mjs";
 import { readText, testPattern } from "./app-env.mjs";
 
 export function requirementIds(specText, idPattern) {
@@ -31,6 +32,8 @@ export function traceCheck(root = ".", idPattern = process.env.FC_TRACE_ID || ""
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const loaded = await ensureAppEnv(process.argv[2] ?? ".");
+  if (loaded.warning) console.error(loaded.warning);
   const problems = traceCheck(process.argv[2] ?? ".");
   for (const p of problems) console.error(`trace: ${p}`);
   process.exit(problems.length ? 1 : 0);
