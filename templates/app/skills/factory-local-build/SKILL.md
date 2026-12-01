@@ -16,12 +16,13 @@ A local build follows the factory's order and is checked by the factory's own ga
 
 ## One change, end to end
 
-1. **Worktree.** `git worktree add ../<app>-wt/<change> -b feat/<issue>-<change> main`.
+1. **Start.** `npx -y github:nhanquy-tran/ai-factory#v1 start <issue>` moves the issue to the control pane's in-progress column. Then `git worktree add ../<app>-wt/<change> -b feat/<issue>-<change> main` (the `feat/<issue>-` branch name links the PR to its issue on the pane).
 2. **Test writer** (sub-agent `test-writer`, its own run): writes the tests for every scenario from the change's specs, nothing else. The lead commits them as `test: scenarios for <change> (#<issue>)`. This commit is the hand-over point the gates check against.
 3. **Developer** (sub-agent `developer`, a separate run that did not write the tests): implements until the tests and the app's check pass, archives the change (`openspec archive`), commits as `feat: <title> (#<issue>)`. It never edits the test files from step 2; if a test looks wrong it writes `## Test concerns` in NOTES.md and stops.
 4. **Gates.** In the worktree: `npx -y github:nhanquy-tran/ai-factory#v1 gates`. It checks: a `test:` commit exists; test files unchanged since it; protected paths untouched; tests fail on the tests commit alone (red); every scenario has a test with its title; check + pack gates (+ trace check) + build pass; the tests pass now (green). Fix failures with the developer (or a `debugger` sub-agent), never by editing the tests. `--no-red` skips the red run when it is too slow, and the evidence says so.
-5. **PR.** Push and open the PR (`<type>: <summary> (#<issue>)`, body `Closes #<issue>`). Then `npx -y github:nhanquy-tran/ai-factory#v1 gates --post <pr> --metrics test-writer=<tokens>/<ms>,developer=<tokens>/<ms>` posts the evidence and the metrics (the control pane shows local builds as `claude-local`) and dispatches the factory's AI review (`models.review`; a DeepSeek review keeps a second model family checking Claude's code).
+5. **PR.** Push and open the PR (`<type>: <summary> (#<issue>)`, body `Closes #<issue>`). Then `npx -y github:nhanquy-tran/ai-factory#v1 gates --post <pr>` posts the evidence, dispatches the factory's AI review (`models.review`; a DeepSeek review keeps a second model family checking Claude's code) and moves the issue to in-review.
 6. **Gate and merge.** The lead merges when the gates passed and the review has no high or medium finding with proof, following the app's review rules. Remove the worktree after the merge.
+7. **Cost.** `npx -y github:nhanquy-tran/ai-factory#v1 usage --post --issue <factory-state issue>` reads this laptop's Claude Code transcripts and posts each sub-agent's tokens and cost at public API prices on its issue or PR (spec batches and the lead session go on the `--issue`). It only posts what is new, so run it after each merge or once a day. The control pane shows these as "laptop" cost, apart from paid API spend.
 
 ## After a pause (sleep, usage limit, restart)
 

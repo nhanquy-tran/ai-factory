@@ -160,23 +160,30 @@ function reviewAt(prNumber, iso) {
   return (state.reviews.get(prNumber) || []).find((r) => !iso || Date.parse(r.at) <= Date.parse(iso)) || null;
 }
 
+// Which issue a PR belongs to and as what: spec/<n> and factory/<n> branches; a local build's
+// feat/<n>-<slug> or fix/<n>-<slug> branch, or failing that a "Closes #<n>" in its body, counts as the build PR.
+function prOwner(pr) {
+  const m = /^(spec|factory)\/(\d+)$/.exec(pr.head.ref);
+  if (m) return { kind: m[1], n: Number(m[2]) };
+  const local = /^(?:feat|fix)\/(\d+)(?:-|$)/.exec(pr.head.ref) || /\b(?:closes|fixes|resolves)\s+#(\d+)\b/i.exec(pr.body || "");
+  return local && !pr.head.ref.startsWith("spec/") ? { kind: "factory", n: Number(local[1]) } : null;
+}
+
 function linkPulls() {
   state.linked = new Map();
   for (const pr of state.pulls) {
-    const m = /^(spec|factory)\/(\d+)$/.exec(pr.head.ref);
-    if (!m) continue;
-    const n = Number(m[2]);
-    const entry = state.linked.get(n) || {};
-    if (!entry[m[1]] || pr.number > entry[m[1]].number) entry[m[1]] = pr;
-    state.linked.set(n, entry);
+    const link = prOwner(pr);
+    if (!link) continue;
+    const entry = state.linked.get(link.n) || {};
+    if (!entry[link.kind] || pr.number > entry[link.kind].number) entry[link.kind] = pr;
+    state.linked.set(link.n, entry);
   }
 }
 
-// Maps an issue or PR number to the issue it belongs to (PRs via their spec/<n> or factory/<n> branch).
+// Maps an issue or PR number to the issue it belongs to.
 function issueOf(number) {
   const pr = state.pulls.find((p) => p.number === number);
-  const m = pr && /^(?:spec|factory)\/(\d+)$/.exec(pr.head.ref);
-  return m ? Number(m[1]) : number;
+  return (pr && prOwner(pr)?.n) || number;
 }
 
 // The project's workflows, read once per repo: they decide which runs count as agent runs and what the Workflow tab draws.
@@ -489,11 +496,13 @@ const STEPS = [
   { key: "verify", label: "Verifier", phase: "build", kind: "agent" },
   { key: "build-review", label: "AI review", phase: "build", kind: "review" },
   { key: "build-fix", label: "Debug, fixes", phase: "build", kind: "fix" },
+  { key: "lead", label: "Lead (desktop)", phase: "build", kind: "agent" },
   { key: "build-gate", label: "Build gate", phase: "build", kind: "wait" },
 ];
 const AGENT_STEPS = STEPS.filter((s) => s.kind !== "wait");
 // Reviewers (reviewer, spec-reviewer, quality-reviewer) and fix rounds (fixer, debugger) are placed by their target.
-const AGENT_STEP = { "spec-writer": "spec", architect: "spec-review", "test-writer": "tests", developer: "dev", verifier: "verify" };
+// `lead` is a local build's lead session (planning, gating, merging), posted by `ai-factory usage`.
+const AGENT_STEP = { "spec-writer": "spec", architect: "spec-review", "test-writer": "tests", developer: "dev", verifier: "verify", lead: "lead" };
 const stepLabel = (key) => {
   const s = STEPS.find((x) => x.key === key);
   return s.kind === "wait" ? s.label : `${s.label} (${s.phase})`;
@@ -667,10 +676,15 @@ function renderCost() {
   const total = (list) => list.reduce((s, m) => s + (m.cost_usd || 0), 0);
   const since = (from) => ms.filter((m) => Date.parse(m.at) >= from);
   const done = state.models.filter((m) => m.done && m.cost);
+  // Laptop builds run on a Claude subscription: their cost is an estimate at API prices, not a bill.
+  const local = (list) => list.filter((m) => m.cost_source === "api-equivalent");
+  const paid = (list) => list.filter((m) => m.cost_source !== "api-equivalent");
   put("cost-tiles", [
-    tile(money(total(since(startOfToday()))), "today"),
-    tile(money(total(since(startOfWeek()))), "this week"),
-    tile(money(total(ms)), "total"),
+    tile(money(total(paid(since(startOfToday())))), "paid today (API)"),
+    tile(money(total(paid(since(startOfWeek())))), "paid this week (API)"),
+    tile(money(total(paid(ms))), "paid total (API)"),
+    tile(`≈${money(total(local(since(startOfWeek()))))}`, "laptop this week (Claude subscription, at API prices)"),
+    tile(`≈${money(total(local(ms)))}`, "laptop total (Claude subscription, at API prices)"),
     tile(done.length ? money(sumOf(done, (m) => m.cost) / done.length) : "—", "per issue done end to end"),
     tile(done.length ? `${Math.round((sumOf(done, (m) => m.rework) / sumOf(done, (m) => m.cost)) * 100)}%` : "—", "rework share (fix rounds, rebuilds)"),
     tile(deniedText(since(startOfWeek())), "denied tool calls per agent run, this week"),

@@ -4,8 +4,21 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { doctor, failed, setupRepo } from "./doctor.mjs";
+import { collect, postUsage, sessionDirs } from "./claude-usage.mjs";
 import { evidence, parseMetrics, passed, runGates } from "./local-gates.mjs";
 import { FEATURE_CALLERS, REPO, init, writeAgents } from "./onboard.mjs";
+
+const BUF = 64 * 1024 * 1024;
+const ghRun = (args, input) =>
+  execFileSync("gh", args, { encoding: "utf8", maxBuffer: BUF, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+
+// Board labels for a local build, the same columns a factory build moves through.
+export function setStage(issue, stage, repo, gh = ghRun) {
+  const add = stage === "building" ? "in-progress" : "in-review";
+  const remove = stage === "building" ? ["ready", "build-now", "needs-human"] : ["ready", "build-now", "in-progress"];
+  gh(["issue", "edit", String(issue), "--repo", repo, "--add-label", add, ...remove.flatMap((l) => ["--remove-label", l])]);
+  if (stage === "building") gh(["issue", "comment", String(issue), "--repo", repo, "--body", "Local build started on the desktop (Claude Code, `factory-local-build`)."]);
+}
 
 const HELP = `AI factory (${REPO})
 
@@ -16,6 +29,9 @@ const HELP = `AI factory (${REPO})
   gates       run the build's gates on a locally built branch; exit 1 on a failure
                 --base main  --tests <sha>  --change <name>  --no-red  --post <pr>  --metrics test-writer=tokens/ms,...
   agents      rewrite .claude/agents pointers from .factory/config.yml (models.local)
+  start       mark an issue as being built locally (board column in-progress)   <issue>
+  usage       Claude Code work on this repo at public API prices, from the laptop's transcripts
+                --post (comments factory-metrics for the control pane)  --issue <n> (for project-level work)
 
 Run them from the app's root. Order for a new app: init, commit and push, setup-repo, secrets, doctor.`;
 
@@ -84,6 +100,13 @@ export function main(argv, root = process.cwd()) {
         } catch {
           console.log("Could not dispatch factory-review.yml; run it from the Actions tab.");
         }
+        // The issues the PR closes move to the in-review column, as a factory build's would.
+        try {
+          const closes = JSON.parse(ghRun(["pr", "view", String(opts.post), "--json", "closingIssuesReferences", ...(repo ? ["--repo", repo] : [])])).closingIssuesReferences ?? [];
+          for (const i of closes) setStage(i.number, "review", repo);
+        } catch {
+          console.log("Could not move the linked issue to in-review.");
+        }
       }
     }
     console.log(ok ? "\nAll gates passed." : "\nGates failed: fix the build (never the tests) and run again.");
@@ -91,6 +114,35 @@ export function main(argv, root = process.cwd()) {
   }
   if (cmd === "agents") {
     for (const a of writeAgents(root)) console.log(` wrote ${a}`);
+    return 0;
+  }
+  if (cmd === "start") {
+    const repo = opts.repo ?? originRepo(root);
+    const issue = Number(opts._[1]);
+    if (!repo || !issue) throw new Error("usage: ai-factory start <issue> [--repo owner/name]");
+    setStage(issue, "building", repo);
+    console.log(`#${issue} is in-progress on the control pane.`);
+    return 0;
+  }
+  if (cmd === "usage") {
+    const repo = opts.repo ?? originRepo(root);
+    if (!repo) throw new Error("no --repo and no GitHub origin remote");
+    const name = repo.split("/")[1];
+    const records = sessionDirs(name).flatMap((s) => collect(s, name)).sort((a, b) => String(a.last).localeCompare(String(b.last)));
+    const sum = (rs) => rs.reduce((s, r) => s + r.usd, 0);
+    console.log(`Claude Code work on ${repo} from this laptop's transcripts, at public API prices (subscription: not billed)\n`);
+    for (const role of [...new Set(records.map((r) => r.role))]) {
+      const rs = records.filter((r) => r.role === role);
+      console.log(`  ${role.padEnd(12)} ${String(rs.length).padStart(3)} runs  ≈$${sum(rs).toFixed(2)}`);
+    }
+    console.log(`  ${"total".padEnd(12)} ${String(records.length).padStart(3)} runs  ≈$${sum(records).toFixed(2)}`);
+    if (records.some((r) => !r.priced)) console.log("\nSome runs used a model without a price; they count as $0.");
+    if (opts.post) {
+      const fallback = opts.issue ? Number(opts.issue) : undefined;
+      const done = postUsage(records, { repo, fallback, gh: ghRun });
+      for (const d of done) console.log(` ${d}`);
+      console.log(done.length ? "" : "\nNothing new to post.");
+    }
     return 0;
   }
   console.log(HELP);

@@ -119,7 +119,13 @@ When the factory cannot build an app in Actions (no API credit, or a build model
    - every scenario has a test with its title;
    - check, pack gates (and the trace check) and build pass;
    - the tests pass now (green).
-4. `gates --post <pr> --metrics test-writer=<tokens>/<ms>,developer=<tokens>/<ms>` comments the evidence on the PR, adds `factory-metrics` lines (provider `claude-local`, so the control pane counts local builds), and dispatches the AI review (`models.review`; DeepSeek keeps a second model family checking Claude's code).
+4. `gates --post <pr>` comments the evidence on the PR, dispatches the AI review (`models.review`; DeepSeek keeps a second model family checking Claude's code) and moves the issue the PR closes to `in-review`.
+
+**Seeing local builds on the control pane.** The pane reads labels, Actions runs and `factory-metrics` comments, so a local build shows up only through these:
+
+- `ai-factory start <issue>` puts the issue in the `in-progress` column (a factory build's label), and `gates --post` moves it to `in-review`.
+- A PR on a `feat/<issue>-...` or `fix/<issue>-...` branch, or one whose body says `Closes #<issue>`, counts as the issue's build PR, so its reviews and fix rounds land on the issue's row.
+- `ai-factory usage` reads this laptop's Claude Code transcripts (`~/.claude/projects/*/<session>.jsonl` and `<session>/subagents/`) for the sessions that mostly worked on the repo. It prices every message once at Anthropic's public API prices (cache writes at 1.25x and 2x input, cache reads at the model's read price). `--post` comments one `factory-metrics` line per sub-agent on its issue or PR, with `provider: claude-local` and `cost_source: api-equivalent`. Spec batches and the lead session go on `--issue <n>`, for example the Factory state issue. Running it again posts only new runs and updates the lead's current day. The pane shows this as "laptop" cost, next to "paid" API spend: it is what the work would have cost on the API, not a bill.
 
 Related settings:
 
