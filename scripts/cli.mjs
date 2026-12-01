@@ -5,12 +5,27 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { doctor, failed, setupRepo } from "./doctor.mjs";
 import { collect, postUsage, prForChange, sessionDirs } from "./claude-usage.mjs";
-import { evidence, parseMetrics, passed, runGates } from "./local-gates.mjs";
+import { evidence, passed, runGates } from "./local-gates.mjs";
 import { CORE, FEATURE_CALLERS, REPO, init, writeAgents } from "./onboard.mjs";
 
 const BUF = 64 * 1024 * 1024;
 const ghRun = (args, input) =>
   execFileSync("gh", args, { encoding: "utf8", maxBuffer: BUF, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+
+// Claude Code work on the repo from this laptop's transcripts, oldest first.
+function laptopRecords(repo) {
+  const name = repo.split("/")[1];
+  return sessionDirs(name).flatMap((s) => collect(s, name)).sort((a, b) => String(a.last).localeCompare(String(b.last)));
+}
+
+// Posts the laptop runs not yet on GitHub. Project-level work (lead session, spec batches) goes on `fallback`,
+// by default the repo's Factory state issue (label factory-state).
+function postLaptopUsage(repo, fallback, records = laptopRecords(repo)) {
+  const issue = fallback ?? (Number(ghRun(["issue", "list", "--repo", repo, "--label", "factory-state", "--state", "all", "--limit", "1", "--json", "number", "--jq", ".[0].number"]).trim()) || undefined);
+  const prs = JSON.parse(ghRun(["pr", "list", "--repo", repo, "--state", "all", "--limit", "500", "--json", "number,headRefName"]) || "[]");
+  for (const r of records) if (!r.number && r.role === "developer") r.number = prForChange(r.description, prs);
+  return postUsage(records, { repo, fallback: issue, gh: ghRun });
+}
 
 // Board labels for a local build, the same columns a factory build moves through.
 export function setStage(issue, stage, repo, gh = ghRun) {
@@ -27,7 +42,7 @@ const HELP = `AI factory (${REPO})
   setup-repo  create the factory labels and let Actions open pull requests   [--repo owner/name]
   doctor      check the setup; exit 1 on a failure          [--repo owner/name] [--local]
   gates       run the build's gates on a locally built branch; exit 1 on a failure
-                --base main  --tests <sha>  --change <name>  --no-red  --post <pr>  --metrics test-writer=tokens/ms,...
+                --base main  --tests <sha>  --change <name>  --no-red  --post <pr> (evidence, review, in-review label, laptop steps)
   agents      rewrite .claude/agents pointers from .factory/config.yml (models.local)
   eval        the spec gate or coverage eval with the app's settings   spec <change> | coverage <change> <tests...>
   start       mark an issue as being built locally (board column in-progress)   <issue>
@@ -90,7 +105,9 @@ export function main(argv, root = process.cwd()) {
     if (opts.post === true) throw new Error("gates --post needs the PR number: gates --post <pr>");
     const r = runGates(root, { base: opts.base, tests: opts.tests, change: opts.change, red: !opts["no-red"] });
     r.number = opts.post ? Number(opts.post) : undefined;
-    const text = evidence(r, parseMetrics(opts.metrics));
+    // --metrics is no longer used: the agents' steps come from Claude Code's transcripts (below).
+    if (opts.metrics) console.log("Note: --metrics is ignored; the laptop steps are posted from Claude Code's transcripts.");
+    const text = evidence(r);
     console.log(text);
     const ok = passed(r);
     if (opts.post) {
@@ -111,6 +128,12 @@ export function main(argv, root = process.cwd()) {
         } catch {
           console.log("Could not move the linked issue to in-review.");
         }
+      }
+      // The test writer, developer and any fix rounds ran on this laptop: put them on the control pane now.
+      try {
+        for (const d of postLaptopUsage(repo)) console.log(` ${d}`);
+      } catch (e) {
+        console.log(`Could not post the laptop steps (${e.message.split("\n")[0]}); run ai-factory usage --post later.`);
       }
     }
     console.log(ok ? "\nAll gates passed." : "\nGates failed: fix the build (never the tests) and run again.");
@@ -137,8 +160,7 @@ export function main(argv, root = process.cwd()) {
   if (cmd === "usage") {
     const repo = opts.repo ?? originRepo(root);
     if (!repo) throw new Error("no --repo and no GitHub origin remote");
-    const name = repo.split("/")[1];
-    const records = sessionDirs(name).flatMap((s) => collect(s, name)).sort((a, b) => String(a.last).localeCompare(String(b.last)));
+    const records = laptopRecords(repo);
     const sum = (rs) => rs.reduce((s, r) => s + r.usd, 0);
     console.log(`Claude Code work on ${repo} from this laptop's transcripts, at public API prices (subscription: not billed)\n`);
     for (const role of [...new Set(records.map((r) => r.role))]) {
@@ -148,10 +170,7 @@ export function main(argv, root = process.cwd()) {
     console.log(`  ${"total".padEnd(12)} ${String(records.length).padStart(3)} runs  ≈$${sum(records).toFixed(2)}`);
     if (records.some((r) => !r.priced)) console.log("\nSome runs used a model without a price; they count as $0.");
     if (opts.post) {
-      const fallback = opts.issue ? Number(opts.issue) : undefined;
-      const prs = JSON.parse(ghRun(["pr", "list", "--repo", repo, "--state", "all", "--limit", "500", "--json", "number,headRefName"]) || "[]");
-      for (const r of records) if (!r.number && r.role === "developer") r.number = prForChange(r.description, prs);
-      const done = postUsage(records, { repo, fallback, gh: ghRun });
+      const done = postLaptopUsage(repo, opts.issue ? Number(opts.issue) : undefined, records);
       for (const d of done) console.log(` ${d}`);
       console.log(done.length ? "" : "\nNothing new to post.");
     }

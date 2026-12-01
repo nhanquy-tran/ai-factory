@@ -125,6 +125,8 @@ function parseMetrics(comments) {
     if (!m) continue;
     try {
       const data = JSON.parse(m[1]);
+      // Lines the old `gates --post --metrics` wrote ($0, no times): `ai-factory usage` posts the real steps.
+      if (data.provider === "claude-local" && data.cost_source === "subscription") continue;
       out.push({ ...data, target: Number(c.issue_url.split("/").pop()), at: data.at || c.created_at, url: c.html_url });
     } catch { /* malformed comment */ }
   }

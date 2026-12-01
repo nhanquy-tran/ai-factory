@@ -81,6 +81,19 @@ const readLines = (file) =>
       }
     });
 
+// Claude Code sub-agent types that are factory roles, and the step the control pane shows them in.
+export const AGENT_TYPE_ROLE = {
+  "test-writer": "test-writer",
+  developer: "developer",
+  debugger: "debugger",
+  "spec-writer": "spec-writer",
+  architect: "architect",
+  verifier: "verifier",
+  reviewer: "reviewer",
+  "spec-reviewer": "reviewer",
+  "quality-reviewer": "reviewer",
+};
+
 // Role and target (issue or PR number) from the sub-agent's one-line description.
 export function classify(description = "") {
   const d = description.trim();
@@ -89,8 +102,9 @@ export function classify(description = "") {
   // Reviews come first: "Build gate review PR 109" is the gate reviewing a build, not a build.
   const role = /\barchitect\b/i.test(d) ? "architect"
     : /\breview\b/i.test(d) && !/\bcompletion review\b/i.test(d) ? "reviewer"
+    : /^developer\b/i.test(d) ? "developer"
     : /^(fix round|fix\b|debug)/i.test(d) ? "debugger"
-    : /^(tests?|e2e)\b/i.test(d) ? "test-writer"
+    : /^(tests?|test writer|e2e)\b/i.test(d) ? "test-writer"
     : /\b(spec|specs|openspec)\b/i.test(d) && !/^(build|resume|implement)/i.test(d) ? "spec-writer"
     : /^(build|resume|implement|finish)\b/i.test(d) ? "developer"
     : /\btests?\b/i.test(d) ? "test-writer"
@@ -136,7 +150,8 @@ export function collect({ dir, id }, repoName) {
     const meta = existsSync(metaFile) ? JSON.parse(readFileSync(metaFile, "utf8")) : {};
     const u = usageOf(lines);
     if (!u.turns) continue;
-    const c = classify(meta.description);
+    // A sub-agent started as a factory role (.claude/agents/<role>.md) says so; descriptions are a fallback.
+    const c = { ...classify(meta.description), ...(AGENT_TYPE_ROLE[meta.agentType] ? { role: AGENT_TYPE_ROLE[meta.agentType] } : {}) };
     // No number in the description: the brief usually names the issue ("Issue: #12", "issue #12", "(#12)").
     const fromBrief = Number(/\b(?:issue:?\s*#?|closes\s+#|\(#)(\d+)\b/i.exec(firstPrompt(lines))?.[1]) || undefined;
     const number = c.number ?? (c.role === "spec-writer" || c.role === "lead" ? undefined : fromBrief);
