@@ -6,7 +6,7 @@
 // Usage: ai-factory gates [--base main] [--tests <sha>] [--change <name>] [--no-red] [--post <pr>]
 //        [--metrics test-writer=tokens/ms,developer=tokens/ms]
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { envLines } from "./config.mjs";
@@ -71,30 +71,71 @@ export function guard({ git, testsSha, mergeBase, testFiles, config }) {
 // Ignored files the red worktree needs to run tests like the main checkout does: installed node_modules
 // (npm workspaces keep them at the root and in apps/*, packages/*), the cloned factory core (test commands
 // such as the Gradle runner live there) and Gradle's local.properties (SDK path). Without them the tests
-// would fail for the wrong reason and red would pass falsely.
+// would fail for the wrong reason and red would pass falsely. Returns the links it made: they must be
+// removed with unlinkLinks before the worktree is deleted, or deleting it follows them into their targets.
 export function prepareWorktree(root, wt) {
   const linked = ["node_modules", ".factory/core", ...["apps", "packages"].flatMap((d) => (existsSync(join(root, d)) ? readdirSync(join(root, d)).map((s) => join(d, s, "node_modules")) : []))];
+  const links = [];
   for (const rel of linked) {
-    if (existsSync(join(root, rel)) && !existsSync(join(wt, rel)) && existsSync(join(wt, rel, ".."))) symlinkSync(join(root, rel), join(wt, rel), "junction");
+    if (existsSync(join(root, rel)) && !existsSync(join(wt, rel)) && existsSync(join(wt, rel, ".."))) {
+      symlinkSync(join(root, rel), join(wt, rel), "junction");
+      links.push(join(wt, rel));
+    }
   }
   if (existsSync(join(root, "local.properties")) && !existsSync(join(wt, "local.properties"))) copyFileSync(join(root, "local.properties"), join(wt, "local.properties"));
+  return links;
+}
+
+// Removes the links themselves, never what they point to. Returns false if any link is still there.
+export function unlinkLinks(links) {
+  for (const link of links) {
+    try {
+      if (!lstatSync(link).isSymbolicLink()) continue;
+    } catch {
+      continue;
+    }
+    try {
+      unlinkSync(link);
+    } catch {
+      try {
+        rmdirSync(link);
+      } catch {}
+    }
+  }
+  return links.every((l) => {
+    try {
+      lstatSync(l);
+      return false;
+    } catch {
+      return true;
+    }
+  });
 }
 
 // Runs the test writer's tests on the tests commit alone: they must fail there, or they test nothing new.
 export function redCheck({ root, git, testsSha, testFiles, config, env, shell = shellIn }) {
   const wt = mkdtempSync(join(tmpdir(), "factory-red-"));
+  let links = [];
   try {
     git("worktree", "add", "--detach", wt, testsSha);
-    prepareWorktree(root, wt);
+    links = prepareWorktree(root, wt);
     const r = shell(wt, env)(`${config.tests.run} ${testFiles.join(" ")}`);
     if (r.ok) return { ok: false, text: "fail (tests already pass without the implementation)" };
     if (new RegExp(config.tests.no_run).test(r.out)) return { ok: false, text: "fail (tests do not run on the tests commit)", out: r.out };
     return { ok: true, text: "pass (tests fail before implementation)" };
   } finally {
-    try {
-      git("worktree", "remove", "--force", wt);
-    } catch {
-      rmSync(wt, { recursive: true, force: true });
+    // A link left in place would let the delete below reach the app's node_modules or factory core.
+    if (unlinkLinks(links)) {
+      try {
+        git("worktree", "remove", "--force", wt);
+      } catch {
+        rmSync(wt, { recursive: true, force: true });
+      }
+    } else {
+      console.error(`gates: could not remove the links in ${wt}; left it in place (remove the links, then the folder)`);
+      try {
+        git("worktree", "prune");
+      } catch {}
     }
   }
 }

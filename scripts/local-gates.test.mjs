@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { evidence, findTestsCommit, gitIn, parseMetrics, passed, prepareWorktree, resolveChange, runGates } from "./local-gates.mjs";
+import { evidence, findTestsCommit, gitIn, parseMetrics, passed, prepareWorktree, resolveChange, runGates, unlinkLinks } from "./local-gates.mjs";
 
 // A real git repo: an app whose "tests" are .check.mjs files run by a tiny runner, so the gates run end to end.
 let root;
@@ -117,6 +117,33 @@ describe("runGates on a real branch", { timeout: 120_000 }, () => {
 });
 
 describe("prepareWorktree", { timeout: 60_000 }, () => {
+  // 1 Dec 2026: removing the red worktree followed the .factory/core junction and deleted its target.
+  it("a full run with red leaves the app's node_modules and factory core intact", () => {
+    put(".gitignore", "node_modules/\n.factory/core/\n");
+    commit("chore: ignore installed files");
+    put("node_modules/x/index.js", "keep\n");
+    put(".factory/core/marker.txt", "keep\n");
+    const r = runGates(root);
+    expect(r.red).toBe("pass (tests fail before implementation)");
+    expect(readFileSync(join(root, "node_modules/x/index.js"), "utf8")).toBe("keep\n");
+    expect(readFileSync(join(root, ".factory/core/marker.txt"), "utf8")).toBe("keep\n");
+  });
+
+  it("unlinkLinks removes a link but never its target", () => {
+    const target = mkdtempSync(join(tmpdir(), "target-"));
+    const holder = mkdtempSync(join(tmpdir(), "holder-"));
+    try {
+      writeFileSync(join(target, "keep.txt"), "keep");
+      symlinkSync(target, join(holder, "link"), "junction");
+      expect(unlinkLinks([join(holder, "link")])).toBe(true);
+      expect(existsSync(join(holder, "link"))).toBe(false);
+      expect(readFileSync(join(target, "keep.txt"), "utf8")).toBe("keep");
+    } finally {
+      rmSync(holder, { recursive: true, force: true });
+      rmSync(target, { recursive: true, force: true });
+    }
+  });
+
   it("links node_modules and the factory core and copies local.properties into the red worktree", () => {
     const wt = mkdtempSync(join(tmpdir(), "wt-"));
     try {
