@@ -52,6 +52,44 @@ describe("factory-eval coverage", () => {
   });
 });
 
+// PulsePath #81, 1 Dec 2026: a MODIFIED requirement restates its old scenarios without `File:` lines; their tests
+// live in files the change does not touch, so the gate reported them missing.
+describe("factory-eval coverage of a MODIFIED requirement without File: lines", { timeout: 60_000 }, () => {
+  const STEPS = "- **WHEN** back is pressed\n- **THEN** Body shows\n";
+  const req = (scenarios) => `### Requirement: SHELL-15 Leaving Goals\nThe system SHALL return.\n\n${scenarios}`;
+  const git = (...a) => execFileSync("git", a, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  let base;
+  beforeEach(() => {
+    rmSync(join(root, "openspec"), { recursive: true, force: true });
+    rmSync(join(root, "src"), { recursive: true, force: true });
+    git("init", "-q");
+    put("openspec/specs/shell/spec.md", `## Requirements\n\n${req(`#### Scenario: Back returns to Body\n${STEPS}`)}`);
+    put("src/old.test.ts", 'it("Back returns to Body", () => {});\n');
+    git("add", "-A");
+    git("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "base");
+    base = git("rev-parse", "HEAD");
+    put("src/new.test.ts", 'it("Second back does nothing", () => {});\n');
+    git("add", "-A");
+  });
+  const change = (scenarios) => put("openspec/changes/c/specs/shell/spec.md", `## MODIFIED Requirements\n\n${req(scenarios)}`);
+  const run = (...tests) => execFileSync(process.execPath, [script, "coverage", "c", ...tests], { cwd: root, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: "", FC_COVERAGE_BASE: base, FC_PACKS: "" } });
+
+  it("accepts an unchanged restated scenario tested elsewhere in the repo", () => {
+    change(`#### Scenario: Back returns to Body\n${STEPS}\n#### Scenario: Second back does nothing\n- **WHEN** back twice\n- **THEN** nothing\n`);
+    expect(run("src/new.test.ts")).toContain("2/2 scenarios");
+  });
+
+  it("still needs a test in the change for new scenarios", () => {
+    change(`#### Scenario: Back returns to Body\n${STEPS}\n#### Scenario: Second back does nothing\n- **WHEN** back twice\n- **THEN** nothing\n`);
+    expect(run()).toContain("- missing: Second back does nothing");
+  });
+
+  it("treats a restated scenario with changed steps as new", () => {
+    change(`#### Scenario: Back returns to Body\n- **WHEN** back is pressed\n- **THEN** Today shows\n`);
+    expect(run("src/new.test.ts")).toContain("- missing: Back returns to Body");
+  });
+});
+
 describe("namedTestFiles", () => {
   it("finds test paths in prose with the default and a Kotlin pattern", async () => {
     const { namedTestFiles, testPattern } = await import("./app-env.mjs");

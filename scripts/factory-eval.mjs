@@ -108,23 +108,79 @@ function evalSpec() {
   finish(ok, summary, [...problems.map((p) => `- problem: ${p}`), ...details]);
 }
 
-function evalCoverage(testFiles) {
-  const scenarios = specFiles().flatMap((f) => parseSpec(readText(f)).flatMap((r) => r.scenarios.map((s) => s.title)));
-  // Unchanged scenarios of a MODIFIED requirement keep their test in the file the spec names, which the build may not touch.
-  const named = specFiles().flatMap((f) => [...readText(f).matchAll(/File:\s*`([^`]+)`/g)].flatMap((m) => namedTestFiles(m[1])));
+// Test titles in a file: it("title"), test.each(rows)("title") and chained modifiers; Kotlin fun `title`() or
+// @DisplayName("title").
+function testTitles(files) {
   const names = [];
-  for (const f of [...new Set([...testFiles, ...named])].filter((t) => existsSync(t))) {
-    // Also matches chained modifiers with arguments: it.skipIf(cond)("title"), test.each(rows)("title").
-    // Kotlin (JUnit): fun `title`() or @DisplayName("title").
+  for (const f of files.filter((t) => existsSync(t))) {
     const title = f.endsWith(".kt")
       ? /\bfun\s+`([^`]+)`|@DisplayName\(\s*"([^"]+)"/g
       : /\b(?:it|test)(?:\.\w+(?:\((?:[^()]|\([^()]*\))*\))?)*\(\s*(["'`])(.+?)\1/g;
     for (const m of readText(f).matchAll(title)) names.push(normalize(f.endsWith(".kt") ? m[1] ?? m[2] : m[2]));
   }
-  const covered = (title) => {
+  return names;
+}
+
+const sameSteps = (s) => s.replace(/\s+/g, " ").trim();
+
+// The main spec of a capability before this change: the base commit when the change is already archived
+// (FC_COVERAGE_BASE, set by `ai-factory gates`), else the files on disk (the build checks before archiving).
+function mainSpecBefore(cap) {
+  const path = `openspec/specs/${cap}/spec.md`;
+  // An archived change has already merged its scenarios into the main spec on disk: compare with the branch point.
+  const base = process.env.FC_COVERAGE_BASE || (change.startsWith("archive/") ? branchPoint() : undefined);
+  if (base) {
+    try {
+      return execFileSync("git", ["show", `${base}:${path}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] }).replace(/\r\n?/g, "\n");
+    } catch {
+      return "";
+    }
+  }
+  return existsSync(path) ? readText(path) : "";
+}
+
+function branchPoint() {
+  for (const ref of ["origin/main", "main"]) {
+    try {
+      return execFileSync("git", ["merge-base", "HEAD", ref], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    } catch {}
+  }
+  return undefined;
+}
+
+// Scenarios a MODIFIED requirement restates without changing them (OpenSpec restates every scenario). Their
+// tests already exist somewhere in the repo, usually in files this change does not touch.
+function unchangedScenarios(file) {
+  const cap = file.split(/[\\/]/).at(-2);
+  const before = new Map();
+  for (const r of parseSpec(mainSpecBefore(cap))) for (const s of r.scenarios) before.set(normalize(s.title), sameSteps(s.steps));
+  const unchanged = new Set();
+  for (const r of parseSpec(readText(file))) for (const s of r.scenarios) if (before.get(normalize(s.title)) === sameSteps(s.steps)) unchanged.add(s.title);
+  return unchanged;
+}
+
+function repoTestFiles() {
+  try {
+    const re = new RegExp(process.env.FC_TEST_PATTERN || "\\.(test|spec)\\.tsx?$");
+    return execFileSync("git", ["ls-files"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n").filter((f) => f && re.test(f));
+  } catch {
+    return [];
+  }
+}
+
+function evalCoverage(testFiles) {
+  const scenarios = specFiles().flatMap((f) => parseSpec(readText(f)).flatMap((r) => r.scenarios.map((s) => s.title)));
+  // Unchanged scenarios of a MODIFIED requirement keep their test in the file the spec names, which the build may not touch.
+  const named = specFiles().flatMap((f) => [...readText(f).matchAll(/File:\s*`([^`]+)`/g)].flatMap((m) => namedTestFiles(m[1])));
+  const names = testTitles([...new Set([...testFiles, ...named])]);
+  const unchanged = new Set(specFiles().flatMap((f) => [...unchangedScenarios(f)]));
+  const everywhere = unchanged.size ? testTitles(repoTestFiles()) : [];
+  const match = (list, title) => {
     const t = normalize(title);
-    return names.some((n) => n === t || n.includes(t) || (n.split(" ").length >= 3 && t.includes(n)));
+    return list.some((n) => n === t || n.includes(t) || (n.split(" ").length >= 3 && t.includes(n)));
   };
+  // New and changed scenarios need a test in this change's files; unchanged ones may be tested anywhere.
+  const covered = (title) => match(names, title) || (unchanged.has(title) && match(everywhere, title));
   const missing = scenarios.filter((s) => !covered(s));
   const ok = scenarios.length > 0 && missing.length === 0;
   const summary = `${scenarios.length - missing.length}/${scenarios.length} scenarios have a test with their title`;
