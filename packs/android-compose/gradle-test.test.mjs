@@ -26,7 +26,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-describe("gradle-test.sh", () => {
+// Each case spawns bash and a fake gradlew; on a busy Windows laptop that passes the 5 s default.
+describe("gradle-test.sh", { timeout: 60_000 }, () => {
   it("runs each file's top-level classes on its module's unit test task (androidx in a JVM module stays on test)", () => {
     const out = run("app/src/test/kotlin/com/pp/roadmap/RoadmapTest.kt", "core/model/src/test/kotlin/com/pp/model/ZoneTest.kt", "app/src/test/kotlin/com/pp/hr/HrTests.kt");
     expect(out.status).toBe(0);

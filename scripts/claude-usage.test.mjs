@@ -69,16 +69,22 @@ describe("classify", () => {
     expect(classify("Build hostnames for #240")).toEqual({ role: "developer", number: 240 });
     expect(classify("Feature completion review M2 features")).toEqual({ role: "lead", number: undefined });
   });
+
+  it("reads the factory-local-build skill's role names (PulsePath #67)", () => {
+    expect(classify("Developer for goals-wiring #67")).toEqual({ role: "developer", number: 67 });
+    expect(classify("Test writer for goals back guard #81")).toEqual({ role: "test-writer", number: 81 });
+    expect(classify("Debugger for goals-wiring #67")).toEqual({ role: "debugger", number: 67 });
+  });
 });
 
 describe("sessions and records from transcripts", () => {
   let root;
   const line = (o) => JSON.stringify(o) + "\n";
-  const agent = (dir, session, id, description, brief, usage) => {
+  const agent = (dir, session, id, description, brief, usage, agentType = "general-purpose") => {
     const sub = join(dir, session, "subagents");
     mkdirSync(sub, { recursive: true });
     writeFileSync(join(sub, `agent-${id}.jsonl`), line({ type: "user", timestamp: "2026-12-01T09:00:00Z", message: { content: brief } }) + line(msg(`${id}-1`, "claude-opus-5-5", usage, { side: true })));
-    writeFileSync(join(sub, `agent-${id}.meta.json`), JSON.stringify({ description, model: "claude-opus-5-5" }));
+    writeFileSync(join(sub, `agent-${id}.meta.json`), JSON.stringify({ description, model: "claude-opus-5-5", agentType }));
   };
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "usage-"));
@@ -93,6 +99,15 @@ describe("sessions and records from transcripts", () => {
     agent(p, "s2", "b3", "Docs", "ai-factory only", U({ output_tokens: 9 }));
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it("takes the role from the sub-agent's declared type before its description", () => {
+    agent(join(root, "C--proj"), "s1", "a3", "Goals wiring #67", "PulsePath goals wiring", U({ output_tokens: 50 }), "developer");
+    agent(join(root, "C--proj"), "s1", "a4", "Review goals wiring #67", "PulsePath review", U({ output_tokens: 50 }), "quality-reviewer");
+    const [s] = sessionDirs("pulsepath", root);
+    const byId = Object.fromEntries(collect(s, "pulsepath").map((r) => [r.runId, r.role]));
+    expect(byId["local-a3"]).toBe("developer");
+    expect(byId["local-a4"]).toBe("reviewer");
+  });
 
   it("only counts sessions that mostly work on the repo", () => {
     expect(sessionDirs("pulsepath", root).map((s) => s.id)).toEqual(["s1"]);
