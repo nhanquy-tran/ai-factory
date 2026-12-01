@@ -85,7 +85,7 @@ function detectGradle(root) {
     name: titleCase(name),
     description: pkg.description ?? "",
     packs: ["android-compose"],
-    commands: { check: "./gradlew check", build: "./gradlew assembleDebug", typecheck: "./gradlew compileDebugKotlin", lint_fix: "" },
+    commands: { check: "./gradlew testDebugUnitTest lintDebug", build: "./gradlew assembleDebug", typecheck: "./gradlew compileDebugKotlin", lint_fix: "" },
     paths: {
       migrations: "",
       web_root: existsSync(join(root, "app/src/main")) ? "app/src/main" : ".",

@@ -3,16 +3,30 @@
 //   tests committed first (a `test: ...` commit), test files unchanged after that commit, protected paths
 //   untouched, tests fail before the implementation (optional), every scenario has a test, the app's
 //   check + pack gates + build pass, and the same tests pass after the implementation.
-// Usage: ai-factory gates [--base main] [--tests <sha>] [--change <name>] [--no-red] [--post <pr>]
-//        [--metrics test-writer=tokens/ms,developer=tokens/ms]
+// Usage: ai-factory gates [--base main] [--tests <sha>] [--change <name>] [--no-red] [--rerun] [--post <pr>]
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve as resolvePath } from "node:path";
 import { envLines } from "./config.mjs";
 import { readConfig } from "./doctor.mjs";
+import { decideScope, expandScope, scopeSettings } from "./gates-scope.mjs";
 import { CORE } from "./onboard.mjs";
 import { protectedChanges } from "./protected-paths.mjs";
+import { riskOf } from "./risk-tier.mjs";
+
+// Changed gate scripts invalidate cached gates runs.
+const CORE_VERSION = createHash("sha256")
+  .update(["local-gates.mjs", "factory-eval.mjs", "gates-scope.mjs", "pack-gates.sh"].map((f) => {
+    try {
+      return readFileSync(join(CORE, "scripts", f), "utf8");
+    } catch {
+      return "";
+    }
+  }).join("\n"))
+  .digest("hex")
+  .slice(0, 12);
 
 const BUF = 64 * 1024 * 1024;
 export const TEST_COMMIT = /^test(\([^)]*\))?:/;
@@ -164,6 +178,8 @@ export function evidence(r, metrics = []) {
     row("Check, pack gates and build", r.gate),
     "",
     `Change: \`${r.change ?? "not found"}\` · test files: ${r.testFiles?.length ?? 0} · base: \`${r.mergeBase?.slice(0, 7) ?? "?"}\``,
+    ...(r.scope ? [`Check and build: ${r.scope}`] : []),
+    ...(r.reused ? [`Reused the gates run of ${r.reused} on this commit (same settings); \`--rerun\` runs them again.`] : []),
   ];
   for (const m of metrics) {
     const json = { ...m, provider: "claude-local", model: m.model ?? "claude-code", cost_usd: 0, cost_source: "subscription", number: r.number ?? 0, workflow: "local build" };
@@ -177,10 +193,44 @@ export function evidence(r, metrics = []) {
 export const passed = (r) =>
   Boolean(r.testsSha) && r.coverageOk === true && [r.guard, r.green, r.gate, r.red ?? "pass"].every((v) => typeof v === "string" && v.startsWith("pass"));
 
+// Gates results per commit, so `gates --post` after a passing `gates` does not run Gradle again. Kept in the
+// worktree's git directory (never committed), keyed by HEAD and a hash of the config and options.
+function cacheFile(git, root) {
+  return resolvePath(root, git("rev-parse", "--git-path", "factory-gates.json"));
+}
+
+export function cachedGates(git, root, head, key) {
+  try {
+    const all = JSON.parse(readFileSync(cacheFile(git, root), "utf8"));
+    return all[head]?.key === key ? all[head] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function saveGates(git, root, head, key, r) {
+  const file = cacheFile(git, root);
+  let all = {};
+  try {
+    all = JSON.parse(readFileSync(file, "utf8"));
+  } catch {}
+  all[head] = { key, at: new Date().toISOString(), r };
+  // Keep the last 20 commits.
+  const keep = Object.entries(all).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at))).slice(0, 20);
+  writeFileSync(file, JSON.stringify(Object.fromEntries(keep)));
+}
+
 export function runGates(root, opts = {}, deps = {}) {
   const git = deps.git ?? gitIn(root);
-  const { config, problems } = readConfig(root);
+  const { raw, config, problems } = readConfig(root);
   if (problems?.length) throw new Error(problems.join("; "));
+  const head = git("rev-parse", "HEAD");
+  const key = createHash("sha256").update(JSON.stringify({ raw, base: opts.base, tests: opts.tests, change: opts.change, core: CORE_VERSION })).digest("hex").slice(0, 16);
+  if (!opts.rerun && !git("status", "--porcelain")) {
+    const hit = cachedGates(git, root, head, key);
+    // A cached run without red is not reused when red is asked for.
+    if (hit && (opts.red === false || hit.r.red)) return { ...hit.r, reused: hit.at };
+  }
   const env = { ...process.env, ...Object.fromEntries(envLines(config, "").map((l) => l.split(/=(.*)/s).slice(0, 2))), MODE: config.mode };
   const shell = deps.shell ?? shellIn;
   const sh = shell(root, env);
@@ -220,7 +270,21 @@ export function runGates(root, opts = {}, deps = {}) {
     if (!r.coverageOk) r.tail = [r.tail, cov.out.split("\n").filter((l) => l.startsWith("- missing")).join("\n")].filter(Boolean).join("\n");
   } else r.coverage = "fail (no OpenSpec change found on the branch; pass --change)";
 
-  const steps = [config.commands.check, `bash "${join(CORE, "scripts/pack-gates.sh")}"`, config.commands.build].filter(Boolean);
+  // Risk decides the scope: a normal-risk change in one module checks and builds that module; CI runs the rest.
+  const scope = scopeSettings(config.packs, raw?.scope);
+  let risk = { risky: false, reasons: [] };
+  if (r.change) {
+    try {
+      risk = riskOf({ root, change: r.change });
+    } catch {}
+  }
+  const changed = git("diff", "--name-only", mergeBase, "HEAD").split("\n").filter(Boolean);
+  const decision = decideScope({ root, changed, risk, scope });
+  r.scope = decision.scoped ? `scoped to ${decision.modules.join(", ") || "no module (specs or docs only)"} (${decision.reason}); full suite in CI` : `full (${decision.reason})`;
+  const check = decision.scoped ? expandScope(scope.check, decision.modules) : config.commands.check;
+  const build = decision.scoped ? (decision.modules.length ? expandScope(scope.build, decision.modules) : "") : config.commands.build;
+
+  const steps = [check, `bash "${join(CORE, "scripts/pack-gates.sh")}"`, build].filter(Boolean);
   for (const cmd of steps) {
     const out = sh(cmd);
     if (!out.ok) {
@@ -230,5 +294,6 @@ export function runGates(root, opts = {}, deps = {}) {
     }
   }
   r.gate ??= "pass";
+  saveGates(git, root, head, key, r);
   return r;
 }

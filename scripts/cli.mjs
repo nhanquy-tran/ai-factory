@@ -42,7 +42,7 @@ const HELP = `AI factory (${REPO})
   setup-repo  create the factory labels and let Actions open pull requests   [--repo owner/name]
   doctor      check the setup; exit 1 on a failure          [--repo owner/name] [--local]
   gates       run the build's gates on a locally built branch; exit 1 on a failure
-                --base main  --tests <sha>  --change <name>  --no-red  --post <pr> (evidence, review, in-review label, laptop steps)
+                --base main  --tests <sha>  --change <name>  --no-red  --rerun  --post <pr> (evidence, review, in-review label, laptop steps)
   agents      rewrite .claude/agents pointers from .factory/config.yml (models.local)
   eval        the spec gate or coverage eval with the app's settings   spec <change> | coverage <change> <tests...>
   start       mark an issue as being built locally (board column in-progress)   <issue>
@@ -56,7 +56,7 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith("--")) opts._.push(a);
-    else if (["--full", "--dry-run", "--local", "--no-install", "--no-red"].includes(a)) opts[a.slice(2)] = true;
+    else if (["--full", "--dry-run", "--local", "--no-install", "--no-red", "--rerun"].includes(a)) opts[a.slice(2)] = true;
     // An option with no value (last, or followed by another option) is a switch: `usage --post --issue 39`.
     else if (i + 1 >= argv.length || argv[i + 1].startsWith("--")) opts[a.slice(2)] = true;
     else opts[a.slice(2)] = argv[++i];
@@ -103,7 +103,7 @@ export function main(argv, root = process.cwd()) {
   }
   if (cmd === "gates") {
     if (opts.post === true) throw new Error("gates --post needs the PR number: gates --post <pr>");
-    const r = runGates(root, { base: opts.base, tests: opts.tests, change: opts.change, red: !opts["no-red"] });
+    const r = runGates(root, { base: opts.base, tests: opts.tests, change: opts.change, red: !opts["no-red"], rerun: Boolean(opts.rerun) });
     r.number = opts.post ? Number(opts.post) : undefined;
     // --metrics is no longer used: the agents' steps come from Claude Code's transcripts (below).
     if (opts.metrics) console.log("Note: --metrics is ignored; the laptop steps are posted from Claude Code's transcripts.");

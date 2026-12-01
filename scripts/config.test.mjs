@@ -4,6 +4,18 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { envLines, globToRegex, loadConfig, roleFiles } from "./config.mjs";
 
+describe("scope", () => {
+  it("accepts a valid scope and names each bad value", () => {
+    expect(loadConfig({ scope: { enabled: true, max_modules: 1, full_paths: "^app/", check: "./gradlew {modules:testDebugUnitTest}" } }).problems).toEqual([]);
+    expect(loadConfig({ scope: { enabled: "yes", max_modules: 1.5, full_paths: "([", build: "a\nb" } }).problems).toEqual([
+      "scope.enabled must be true or false",
+      "scope.max_modules must be a whole number",
+      "scope.full_paths is not a valid regular expression",
+      "scope.build must be one line",
+    ]);
+  });
+});
+
 describe("local models, traceability and the android privacy gate", () => {
   it("are off by default and exported for the scripts", () => {
     const { config, problems } = loadConfig({});
