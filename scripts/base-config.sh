@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Writes the app's .factory/config.yml as it is on the base branch, for workflows that check a PR. Reading it
+# from the PR would let the PR pick its own reviewer, raise its own spec limits or allow itself network code.
+# With --overlays it also puts the base branch's .factory/overlay/ (the agents' app rules) in the working tree,
+# so a PR cannot rewrite the rules it is reviewed by; the PR's own changes there stay visible in its diff.
+# Usage: base-config.sh <out.yml> [--overlays]   (BASE_REF: the PR's base branch, default main)
+set -euo pipefail
+# Git Bash on Windows rewrites `origin/main:.factory/...` as a path list; Linux ignores these.
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"
+OUT="${1:?usage: base-config.sh <out.yml> [--overlays]}"
+BASE="${BASE_REF:-main}"
+git fetch -q --depth 50 origin "$BASE" 2>/dev/null || true
+if ! git show "origin/$BASE:.factory/config.yml" > "$OUT" 2>/dev/null; then
+  echo "::error::.factory/config.yml is missing on $BASE"
+  exit 1
+fi
+if [ "${2:-}" = "--overlays" ]; then
+  rm -rf .factory/overlay
+  if git cat-file -e "origin/$BASE:.factory/overlay" 2>/dev/null; then
+    git archive "origin/$BASE" .factory/overlay | tar -x
+  fi
+fi
+echo "Factory config and$([ "${2:-}" = "--overlays" ] || echo " no") overlays from $BASE"
