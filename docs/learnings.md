@@ -56,6 +56,7 @@ The entries below come from Family Guardian (FG), 17 to 25 Nov 2026. File names 
 | Date | What happened | Caught by | Rule added (where) |
 |---|---|---|---|
 | 2026-11-30 | PulsePath's roadmap records Samsung Health Data SDK 1.1.0 and Health Connect facts an agent would get wrong: reads need a real device and Samsung Health developer mode, `getStartLocalDateTime()` is a function, several fields are nullable, heart rate needs paging, Health Connect 1.1.0 needs AGP 8.9.1+ and `compileSdk` 36. | PulsePath roadmap (owner) | Agents test against a fake `HealthSource`, never a device; the facts are in `packs/android-compose/platform-notes.md`. |
+| 2026-12-01 | PulsePath had only `./gradlew check` as a gate: its privacy rule (ADR 0001, health data stays on the phone) lived in an app test, and nothing checked that Compose destinations were reachable, the Waypoint failure (screens nobody could open). Gradle is too slow to add more scans. | Owner (factory review) | Node-only pack gate: `privacy-check.mjs` (INTERNET permission, HTTP clients, optional logging, allowed modules from config) and `nav-check.mjs` (every `composable` route has a `navigate` or start destination) (`packs/android-compose/gate.sh`). |
 
 ## App (kept in Family Guardian's `docs/factory-learnings.md`)
 

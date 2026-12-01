@@ -6,7 +6,10 @@ For apps built with Gradle instead of npm (first user: PulsePath, a Galaxy Watch
 - `rules/<role>.md`: rules appended to the spec writer, test writer, developer, debugger, architect and reviewers.
 - `gradle-test.sh`: runs Kotlin test files (or a folder of them) through Gradle, one `--tests` filter per class on the module's unit test task. It is the app's `tests.run`, so the red and green gates run exactly the test writer's files.
 - `setup-action.yml`: the app's `.github/actions/setup/action.yml` (JDK 17 Temurin, Android SDK, Gradle cache, and Node only for the factory's tools). `init` writes it for a Gradle app.
-- No gate or CI script: `./gradlew check` and `./gradlew assembleDebug` are the gates.
+- `gate.sh`: fast static gate (Node only, no Gradle, under a second), run by the build after `./gradlew check`, by `pack-ci` in CI and locally from the app root (`bash .factory/core/packs/android-compose/gate.sh`). `./gradlew check` and `./gradlew assembleDebug` stay the main gates.
+  - `privacy-check.mjs`: health data stays on the phone. No `android.permission.INTERNET` in a `src/main/AndroidManifest.xml` unless the entry has `tools:node="remove"`, and no HTTP client (OkHttp, Ktor client, Retrofit, `HttpURLConnection`, `URL.openConnection`, `HttpClient`) in `src/main` Kotlin or Java, except in the modules listed in `FC_ANDROID_NETWORK_MODULES` (comma list such as `data/ai-summary`; default none). With `FC_ANDROID_NO_LOGGING=on` (default off) it also refuses `android.util.Log`, `Log.x(`, `print(`, `println(`, `printStackTrace(` and `Timber.` everywhere.
+  - `nav-check.mjs`: every Compose `composable(<route>)` destination is the `startDestination` or the target of some `navigate(...)` (same constant or enum member, same route string, the static prefix before the first `{` for routes with arguments, or a `tab.route` over the route enum). A real entry point (deep link, notification) opts out with `// nav-check: <reason>` on the `composable` line or the line above; `deepLinks = ...` counts as one. The heuristic is described at the top of the file.
+  - `kotlin-source.mjs`: shared file walk and comment stripping (comments never count).
 
 Config the pack relies on (what `init` writes):
 
