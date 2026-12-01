@@ -123,6 +123,8 @@ When the factory cannot build an app in Actions (no API credit, or a build model
    - the tests pass now (green).
 4. `gates --post <pr>` comments the evidence on the PR, dispatches the AI review (`models.review`; DeepSeek keeps a second model family checking Claude's code) and moves the issue the PR closes to `in-review`.
 
+**Faster local gates.** `gates` stores its result per commit in the worktree's git directory, so `gates --post` after a passing `gates` posts that evidence instead of running everything again (`--rerun` forces a new run). With `scope: { enabled: true }` a change that is not risk-high, touches no shared path (`scope.full_paths`) and changes at most `scope.max_modules` Gradle modules runs check and build for those modules only (`scope.check` and `scope.build`, where `{modules:task}` expands to each module's task); the evidence says "scoped ... full suite in CI". Anything else runs `commands.check` and `commands.build` in full, and the evidence says why. The android-compose pack sets the defaults (`packs/android-compose/scope.json`); red and green already run only the change's test files.
+
 **Seeing local builds on the control pane.** The pane reads labels, Actions runs and `factory-metrics` comments, so a local build shows up only through these:
 
 - `ai-factory start <issue>` puts the issue in the `in-progress` column (a factory build's label), and `gates --post` moves it to `in-review`.

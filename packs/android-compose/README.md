@@ -47,3 +47,7 @@ Node is still needed on the runner and the desktop for the factory itself (confi
 - **Modules:** `Touches:` entries such as `app`, `core/ui`, `:feature:today` or `data/local` are modules, not capabilities. Every capability with a delta spec must still be listed.
 
 A greenfield app adds a capability in nearly every change; set `risk.new_capability_is_risky: false` in the app's config if those changes should not need the risky design sections. The pack does not set it: it is the app's choice.
+
+## Faster local gates
+
+`scope.json` holds the defaults for `scope:`: a normal-risk change in one module (not `app/`, `core/`, build files, `gradle/`, schemas or migrations) runs `./gradlew <module>:testDebugUnitTest <module>:lintDebug` and `<module>:assembleDebug`; CI runs the full suite. New apps get `commands.check: ./gradlew testDebugUnitTest lintDebug`: `./gradlew check` runs the unit tests twice (debug and release).

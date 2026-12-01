@@ -159,7 +159,7 @@ describe("Gradle (Android) app", () => {
     expect(d.kind).toBe("gradle");
     expect(d.name).toBe("Pulse Path");
     expect(d.packs).toEqual(["android-compose"]);
-    expect(d.commands).toMatchObject({ check: "./gradlew check", build: "./gradlew assembleDebug" });
+    expect(d.commands).toMatchObject({ check: "./gradlew testDebugUnitTest lintDebug", build: "./gradlew assembleDebug" });
     expect(d.paths).toMatchObject({ web_root: "app/src/main", sources: ["app", "core"] });
   });
 
@@ -167,7 +167,7 @@ describe("Gradle (Android) app", () => {
     const { config, problems } = loadConfig(parse(configYaml(detect(app))));
     expect(problems).toEqual([]);
     expect(config.packs).toEqual(["android-compose"]);
-    expect(config.commands.check).toBe("./gradlew check");
+    expect(config.commands.check).toBe("./gradlew testDebugUnitTest lintDebug");
     expect(config.tests).toMatchObject({ run: "bash .factory/core/packs/android-compose/gradle-test.sh", glob: ["**/src/test/**/*.kt"], acceptance_dir: "app/src/test/kotlin/acceptance" });
     expect(new RegExp(config.tests.pattern).test("app/src/test/kotlin/com/example/pulse/ExampleTest.kt")).toBe(true);
     expect(new RegExp(config.tests.pattern).test("app/src/test/kotlin/com/example/pulse/FakeHealthSource.kt")).toBe(true); // fakes are the test writer's too
@@ -181,7 +181,7 @@ describe("Gradle (Android) app", () => {
     // setup-android@v3 fails on current runners ("Failed to find package 'tools'"); the runner's SDK is used instead.
     expect(readApp(".github/actions/setup/action.yml")).not.toMatch(/setup-android/);
     const ci = parse(readApp(".github/workflows/ci.yml"));
-    expect(ci.jobs.check.steps.map((s) => s.run).filter(Boolean)).toEqual(["./gradlew check", "./gradlew assembleDebug"]);
+    expect(ci.jobs.check.steps.map((s) => s.run).filter(Boolean)).toEqual(["./gradlew testDebugUnitTest lintDebug", "./gradlew assembleDebug"]);
     const pkg = JSON.parse(readApp("package.json"));
     expect(pkg.private).toBe(true);
     expect(pkg.scripts).toEqual({ "factory:core": expect.stringMatching(/--branch v1 https:\/\/github.com\/nhanquy-tran\/ai-factory/) });

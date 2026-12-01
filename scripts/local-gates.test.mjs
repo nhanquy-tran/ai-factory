@@ -114,6 +114,32 @@ describe("runGates on a real branch", { timeout: 120_000 }, () => {
     put("add.mjs", "dirty\n");
     expect(() => runGates(root)).toThrow(/uncommitted changes/);
   });
+
+  it("reuses a passing run on the same commit, but not with --rerun or when red was skipped", () => {
+    const first = runGates(root, { red: false });
+    expect(first.reused).toBeUndefined();
+    const again = runGates(root, { red: false });
+    expect(again.reused).toEqual(expect.any(String));
+    expect({ ...again, reused: undefined }).toEqual({ ...first, reused: undefined });
+    expect(runGates(root, { red: false, rerun: true }).reused).toBeUndefined();
+    const withRed = runGates(root);
+    expect(withRed.reused).toBeUndefined();
+    expect(withRed.red).toBe("pass (tests fail before implementation)");
+    expect(runGates(root).reused).toEqual(expect.any(String));
+    expect(evidence(runGates(root))).toMatch(/Reused the gates run of .* on this commit/);
+    put("add.mjs", "export const add = (a, b) => b + a;\n");
+    commit("refactor");
+    expect(runGates(root, { red: false }).reused).toBeUndefined();
+  });
+
+  it("states the scope in the evidence; a change with a new capability is risk-high and runs in full", () => {
+    expect(runGates(root, { red: false }).scope).toBe("full (scope off)");
+    put(".factory/config.yml", `${CONFIG}scope: { enabled: true, check: "node -e 0", build: "node -e 0" }\n`);
+    commit("chore: scope on");
+    const r = runGates(root, { red: false });
+    expect(r.scope).toBe("full (risk high (new capability math))");
+    expect(evidence(r)).toMatch(/Check and build: full \(risk high/);
+  });
 });
 
 describe("prepareWorktree", { timeout: 60_000 }, () => {

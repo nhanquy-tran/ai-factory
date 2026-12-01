@@ -156,6 +156,19 @@ export function loadConfig(raw) {
     problems.push("android.network_modules must be a list of module paths, e.g. [data/ai-summary]");
   }
   if (typeof config.android.no_logging !== "boolean") problems.push("android.no_logging must be true or false");
+  // scope: risk-based check and build for local gates (scripts/gates-scope.mjs; pack defaults in packs/<pack>/scope.json).
+  if (raw.scope !== undefined) {
+    const s = raw.scope;
+    if (!isObject(s)) problems.push("scope must be a mapping, e.g. { enabled: true }");
+    else {
+      if (s.enabled !== undefined && typeof s.enabled !== "boolean") problems.push("scope.enabled must be true or false");
+      if (s.max_modules !== undefined && !(Number.isInteger(s.max_modules) && s.max_modules >= 0)) problems.push("scope.max_modules must be a whole number");
+      if (s.full_paths !== undefined) {
+        try { new RegExp(s.full_paths); } catch { problems.push("scope.full_paths is not a valid regular expression"); }
+      }
+      for (const k of ["check", "build"]) if (s[k] !== undefined && (typeof s[k] !== "string" || /[\n\r]/.test(s[k]))) problems.push(`scope.${k} must be one line`);
+    }
+  }
   if (typeof config.risk.new_capability_is_risky !== "boolean") problems.push("risk.new_capability_is_risky must be true or false");
   problems.push(...specProblems(config.spec));
   return { config, problems };
