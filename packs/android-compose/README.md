@@ -10,6 +10,7 @@ For apps built with Gradle instead of npm (first user: PulsePath, a Galaxy Watch
   - `privacy-check.mjs`: health data stays on the phone. No `android.permission.INTERNET` in a `src/main/AndroidManifest.xml` unless the entry has `tools:node="remove"`, and no HTTP client (OkHttp, Ktor client, Retrofit, `HttpURLConnection`, `URL.openConnection`, `HttpClient`) in `src/main` Kotlin or Java, except in the modules listed in `FC_ANDROID_NETWORK_MODULES` (comma list such as `data/ai-summary`; default none). With `FC_ANDROID_NO_LOGGING=on` (default off) it also refuses `android.util.Log`, `Log.x(`, `print(`, `println(`, `printStackTrace(` and `Timber.` everywhere.
   - `nav-check.mjs`: every Compose `composable(<route>)` destination is the `startDestination` or the target of some `navigate(...)` (same constant or enum member, same route string, the static prefix before the first `{` for routes with arguments, or a `tab.route` over the route enum). A real entry point (deep link, notification) opts out with `// nav-check: <reason>` on the `composable` line or the line above; `deepLinks = ...` counts as one. The heuristic is described at the top of the file.
   - `kotlin-source.mjs`: shared file walk and comment stripping (comments never count).
+- `spec-rules.json`: the spec gate's rules for Kotlin and Compose (see "Spec gate" below).
 
 Config the pack relies on (what `init` writes):
 
@@ -35,3 +36,14 @@ paths:
 ```
 
 Node is still needed on the runner and the desktop for the factory itself (config loader, evals, OpenSpec CLI). The app keeps a tools-only `package.json` with `@fission-ai/openspec` and the `factory:core` script; `init` creates it. Nothing in the Android build depends on it.
+
+## Spec gate
+
+`spec-rules.json` replaces the npm rules of the spec eval (keys in `docs/adopting.md`, "Spec gate rules"); the app's `spec:` key overrides any of them.
+
+- **Size:** `max_names` 64, `warn_names` 48. Compose designs name composables, state classes and test names in backticks, so the npm limit of 12 does not fit. PulsePath's 19 archived changes named 10 to 63 (median 46), except `core-ui` with 82, the one that needed a follow-up fix PR. 64 passes the other 18 and fails `core-ui`; 48 warns on the five largest.
+- **Pages:** distinct `...Screen` names, at most 2 per change (no PulsePath change named more than 2).
+- **Wiring:** a plan that mentions `@Composable`, `feature/`, `core/ui`, a `...Screen` or a `.kt` file under `ui/` needs `## Wiring`. **Access:** a plan that mentions Room, `@Entity`, `@Dao`, DataStore or `data/local` needs `## Access`. Both require the heading only (no `Forms:` or `Read:` lines): the web labels do not fit, and PulsePath's designs already carry a module table under `## Wiring` and bullets under `## Access`.
+- **Modules:** `Touches:` entries such as `app`, `core/ui`, `:feature:today` or `data/local` are modules, not capabilities. Every capability with a delta spec must still be listed.
+
+A greenfield app adds a capability in nearly every change; set `risk.new_capability_is_risky: false` in the app's config if those changes should not need the risky design sections. The pack does not set it: it is the app's choice.

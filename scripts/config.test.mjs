@@ -165,6 +165,43 @@ describe("tests and tools", () => {
   });
 });
 
+describe("spec rules and risk", () => {
+  const envOf = (raw) => Object.fromEntries(envLines(loadConfig(raw).config, "app").map((l) => l.split(/=(.*)/s).slice(0, 2)));
+
+  it("exports no spec overrides and keeps new capabilities risky by default", () => {
+    const env = envOf({});
+    expect(env.FC_SPEC_RULES).toBe("{}");
+    expect(env.FC_NEW_CAPABILITY_RISKY).toBe("on");
+  });
+
+  it("exports the app's spec settings as one line of JSON and the greenfield risk switch", () => {
+    const spec = { max_names: 80, module_pattern: "^:?(app|core)([/:]|$)", wiring_lines: ["Navigation:"] };
+    const { problems } = loadConfig({ spec, risk: { new_capability_is_risky: false } });
+    expect(problems).toEqual([]);
+    const env = envOf({ spec, risk: { new_capability_is_risky: false } });
+    expect(JSON.parse(env.FC_SPEC_RULES)).toEqual(spec);
+    expect(env.FC_NEW_CAPABILITY_RISKY).toBe("off");
+    expect(env.FC_SENSITIVE).toBe("");
+  });
+
+  it("rejects unknown spec keys, bad numbers, bad regexes and bad labels", () => {
+    const { problems } = loadConfig({
+      spec: { max_names: -1, warn_names: 2.5, ui_pattern: "(", page_pattern: 3, wiring_lines: ["Forms"], size: 1 },
+      risk: { new_capability_is_risky: "no" },
+    });
+    expect(problems).toEqual([
+      "risk.new_capability_is_risky must be true or false",
+      "spec.max_names must be a whole number, 0 or more",
+      "spec.warn_names must be a whole number, 0 or more",
+      "spec.ui_pattern is not a valid regular expression",
+      "spec.page_pattern must be one line of text",
+      'spec.wiring_lines must be a list of labels ending in a colon, e.g. ["Navigation:"]',
+      "spec.size is not a known key (max_names, warn_names, max_pages, page_pattern, ui_pattern, data_pattern, module_pattern, wiring_lines, access_lines)",
+    ]);
+    expect(loadConfig({ spec: [] }).problems).toEqual(["spec must be a mapping"]);
+  });
+});
+
 describe("roleFiles", () => {
   it("lists the core prompt, pack rules and the app overlay that exist, in that order", () => {
     const root = mkdtempSync(join(tmpdir(), "role-files-"));

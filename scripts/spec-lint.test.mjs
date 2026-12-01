@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lintChange } from "./spec-lint.mjs";
+import { defaultSpecRules, lintChange, MAX_NAMES, MAX_PAGES, sizeOf, specRules, WARN_NAMES } from "./spec-lint.mjs";
 
 let root;
 const put = (path, text) => {
@@ -185,5 +185,79 @@ ${requirement("Limits are stored per child")}`);
     put("openspec/changes/a/specs/daily-limits/spec.md", `## MODIFIED Requirements\n\n${requirement("Limits are stored per child")}`);
     put("openspec/changes/a/design.md", ["Data model", "Contracts", "Failure modes", "Alternatives", "ADR impact"].map((h) => `## ${h}\nNone.\n`).join("\n"));
     expect(lintChange({ root, change: "a", risky: true }).problems).toEqual([]);
+  });
+});
+
+describe("spec rules per pack and app", () => {
+  const android = () => specRules({ packs: ["android-compose"], app: {} });
+  const names = (n) => Array.from({ length: n }, (_, i) => `- \`TodayCard${i}\``).join("\n");
+  const shell = (touches, extra = "") => {
+    put("openspec/changes/a/proposal.md", `${proposal(touches)}\n${extra}\n`);
+    put("openspec/changes/a/specs/daily-limits/spec.md", `## MODIFIED Requirements\n\n${requirement("Limits are stored per child")}`);
+  };
+
+  it("defaults to today's npm rules when no pack has a rules file and the app sets none", () => {
+    const rules = specRules({ packs: ["nextjs-supabase", "extension-wxt"], app: {} });
+    expect(rules).toEqual(defaultSpecRules());
+    expect([rules.max_names, rules.warn_names, rules.max_pages]).toEqual([MAX_NAMES, WARN_NAMES, MAX_PAGES]);
+    expect(rules.module_pattern).toBe("");
+    expect(specRules()).toEqual(defaultSpecRules());
+  });
+
+  it("applies the android-compose pack: larger name limit, Compose screens as pages", () => {
+    const rules = android();
+    expect([rules.max_names, rules.warn_names, rules.max_pages]).toEqual([64, 48, 2]);
+    shell("daily-limits", names(40));
+    expect(lintChange({ root, change: "a" }).problems).toContain("too large for one build: 40 named functions, actions or types (limit 12); split the issue");
+    expect(lintChange({ root, change: "a", rules }).problems).toEqual([]);
+    shell("daily-limits", names(65));
+    expect(lintChange({ root, change: "a", rules }).problems).toEqual(["too large for one build: 65 named functions, actions or types (limit 64); split the issue"]);
+    expect(sizeOf("`TodayScreen`, `BodyScreen` and `TodayScreen.kt`; `BodyScreenTest`", rules).pages).toBe(2);
+  });
+
+  it("requires Wiring for Compose UI and Access for Room data, without the web's line labels", () => {
+    const rules = android();
+    shell("daily-limits, feature/today", "- `TodayScreen` gets a `@Composable` card; the DAO is a Room `@Dao`.");
+    expect(lintChange({ root, change: "a", rules }).problems).toEqual(["design.md lacks `## Wiring`", "design.md lacks `## Access`"]);
+    put("openspec/changes/a/design.md", "## Wiring\n\n| Module | Add or change |\n|---|---|\n| `:feature:today` | card |\n\n## Access\n- Reads the day's rows from Room.\n");
+    expect(lintChange({ root, change: "a", rules }).problems).toEqual([]);
+  });
+
+  it("accepts Gradle modules in Touches only when the module pattern names them", () => {
+    shell("daily-limits, app, core");
+    expect(lintChange({ root, change: "a" }).problems).toEqual([
+      'Touches names "app", which is not a capability in openspec/specs or this change',
+      'Touches names "core", which is not a capability in openspec/specs or this change',
+    ]);
+    expect(lintChange({ root, change: "a", rules: android() }).problems).toEqual([]);
+    shell("app, core");
+    expect(lintChange({ root, change: "a", rules: android() }).problems).toEqual(["Touches does not list daily-limits"]);
+  });
+
+  it("lets the app's spec settings win over the pack, also through FC_SPEC_RULES", () => {
+    expect(specRules({ packs: ["android-compose"], app: { max_names: 80, page_pattern: "" } })).toMatchObject({ max_names: 80, warn_names: 48, page_pattern: "" });
+    process.env.FC_PACKS = "android-compose";
+    process.env.FC_SPEC_RULES = JSON.stringify({ warn_names: 30 });
+    try {
+      expect(specRules()).toMatchObject({ max_names: 64, warn_names: 30 });
+      shell("daily-limits", names(31));
+      expect(lintChange({ root, change: "a" }).warnings).toEqual(["31 named functions, actions or types; above 30 builds often need the debugger"]);
+    } finally {
+      delete process.env.FC_PACKS;
+      delete process.env.FC_SPEC_RULES;
+    }
+  });
+
+  it("turns a rule off with an empty pattern", () => {
+    const rules = { ...defaultSpecRules(), page_pattern: "", ui_pattern: "" };
+    const pages = ["a", "b", "c"].map((p) => `- \`apps/web/src/app/${p}/page.tsx\``).join("\n");
+    shell("daily-limits", pages);
+    expect(lintChange({ root, change: "a", rules }).problems).toEqual([]);
+  });
+
+  it("refuses a pack or app rule with a bad regex or value", () => {
+    put("core/packs/broken/spec-rules.json", JSON.stringify({ ui_pattern: "(" }));
+    expect(() => specRules({ packs: ["broken"], app: {}, core: join(root, "core") })).toThrow("packs/broken/spec-rules.json.ui_pattern is not a valid regular expression");
+    expect(() => specRules({ packs: [], app: { max_names: "many" } })).toThrow("spec.max_names must be a whole number, 0 or more");
   });
 });
