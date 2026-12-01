@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { doctor, failed, setupRepo } from "./doctor.mjs";
-import { FEATURE_CALLERS, REPO, init } from "./onboard.mjs";
+import { evidence, parseMetrics, passed, runGates } from "./local-gates.mjs";
+import { FEATURE_CALLERS, REPO, init, writeAgents } from "./onboard.mjs";
 
 const HELP = `AI factory (${REPO})
 
@@ -12,6 +13,9 @@ const HELP = `AI factory (${REPO})
                 --ref v1  --full  --feature watchdog,evidence  --dry-run  --no-install
   setup-repo  create the factory labels and let Actions open pull requests   [--repo owner/name]
   doctor      check the setup; exit 1 on a failure          [--repo owner/name] [--local]
+  gates       run the build's gates on a locally built branch; exit 1 on a failure
+                --base main  --tests <sha>  --change <name>  --no-red  --post <pr>  --metrics test-writer=tokens/ms,...
+  agents      rewrite .claude/agents pointers from .factory/config.yml (models.local)
 
 Run them from the app's root. Order for a new app: init, commit and push, setup-repo, secrets, doctor.`;
 
@@ -20,7 +24,7 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith("--")) opts._.push(a);
-    else if (["--full", "--dry-run", "--local", "--no-install"].includes(a)) opts[a.slice(2)] = true;
+    else if (["--full", "--dry-run", "--local", "--no-install", "--no-red"].includes(a)) opts[a.slice(2)] = true;
     else opts[a.slice(2)] = argv[++i];
   }
   return opts;
@@ -62,6 +66,32 @@ export function main(argv, root = process.cwd()) {
     print(results);
     console.log(failed(results) ? "\nNot ready: fix the FAIL lines." : "\nReady for the factory.");
     return failed(results) ? 1 : 0;
+  }
+  if (cmd === "gates") {
+    const r = runGates(root, { base: opts.base, tests: opts.tests, change: opts.change, red: !opts["no-red"] });
+    r.number = opts.post ? Number(opts.post) : undefined;
+    const text = evidence(r, parseMetrics(opts.metrics));
+    console.log(text);
+    const ok = passed(r);
+    if (opts.post) {
+      const repo = opts.repo ?? originRepo(root);
+      const args = ["pr", "comment", String(opts.post), "--body-file", "-", ...(repo ? ["--repo", repo] : [])];
+      execFileSync("gh", args, { input: text, maxBuffer: 64 * 1024 * 1024, stdio: ["pipe", "inherit", "inherit"] });
+      // A clean local build asks for the factory's AI review (models.review; DeepSeek keeps a second model family).
+      if (ok) {
+        try {
+          execFileSync("gh", ["workflow", "run", "factory-review.yml", "-f", `pr=${opts.post}`, ...(repo ? ["--repo", repo] : [])], { maxBuffer: 64 * 1024 * 1024, stdio: "inherit" });
+        } catch {
+          console.log("Could not dispatch factory-review.yml; run it from the Actions tab.");
+        }
+      }
+    }
+    console.log(ok ? "\nAll gates passed." : "\nGates failed: fix the build (never the tests) and run again.");
+    return ok ? 0 : 1;
+  }
+  if (cmd === "agents") {
+    for (const a of writeAgents(root)) console.log(` wrote ${a}`);
+    return 0;
   }
   console.log(HELP);
   return cmd && cmd !== "help" ? 2 : 0;

@@ -5,6 +5,8 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
+import { loadConfig } from "./config.mjs";
 
 export const CORE = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const REPO = "nhanquy-tran/ai-factory";
@@ -249,13 +251,15 @@ export function patchCi(text, ref = "v1") {
   return { text: out, changed: out !== text, problem: problems.join("; ") || undefined };
 }
 
-export function agentStub(role, packs) {
+// model: the Claude Code model for this role on the desktop (models.local in the config), e.g. sonnet.
+export function agentStub(role, packs, model) {
   const packFiles = packs.map((p) => `\`.factory/core/packs/${p}/rules/${role}.md\` if it exists`);
   const files = [`\`.factory/core/agents/${role}.md\``, ...packFiles, `\`.factory/overlay/${role}.md\` if it exists`];
   return [
     "---",
     `name: ${role}`,
     `description: The ${role} of the AI factory (${REPO}). Use for this role on the desktop.`,
+    ...(model ? [`model: ${model}`] : []),
     "---",
     "",
     `Follow these files exactly, in this order: ${files.join(", then ")}.`,
@@ -263,6 +267,30 @@ export function agentStub(role, packs) {
     "If `.factory/core/` is missing, run `npm run factory:core` first (it clones the factory at the version in `.factory/config.yml`).",
     "",
   ].join("\n");
+}
+
+// Rewrites the factory's desktop agent pointers from the config (packs, models.local). Only files that are
+// factory pointers (they name the factory repo) or missing light roles are written; an app's own agents stay.
+export function writeAgents(root) {
+  const path = join(root, ".factory/config.yml");
+  if (!existsSync(path)) throw new Error(".factory/config.yml is missing (run init)");
+  const { config, problems } = loadConfig(parse(readFileSync(path, "utf8")));
+  if (problems.length) throw new Error(problems.join("; "));
+  const dir = join(root, ".claude/agents");
+  const present = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)) : [];
+  const roles = [...new Set([...LIGHT_ROLES, ...Object.keys(config.models.local), ...present])];
+  const written = [];
+  for (const role of roles) {
+    const file = join(dir, `${role}.md`);
+    if (existsSync(file) && !readFileSync(file, "utf8").includes(REPO)) continue;
+    if (!existsSync(join(CORE, "agents", `${role}.md`))) continue;
+    const text = agentStub(role, config.packs, config.models.local[role]);
+    if (existsSync(file) && readFileSync(file, "utf8") === text) continue;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, text);
+    written.push(`.claude/agents/${role}.md`);
+  }
+  return written;
 }
 
 const coreScript = (ref) =>

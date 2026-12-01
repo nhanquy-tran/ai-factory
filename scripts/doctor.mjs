@@ -133,7 +133,9 @@ export function remoteChecks(repo, config, gh = defaultGh) {
 
   try {
     const secrets = new Set(json(["secret", "list", "--repo", repo, "--json", "name"]).map((s) => s.name));
-    for (const s of REQUIRED_SECRETS(config)) out.push(secrets.has(s) ? ok(`secret ${s} set`) : fail(`secret ${s} is missing: gh secret set ${s} --repo ${repo}`));
+    // A Claude Code subscription token (`claude setup-token`) stands in for the Claude API key.
+    if (secrets.has("CLAUDE_CODE_OAUTH_TOKEN")) secrets.add("CLAUDE_API_KEY");
+    for (const s of REQUIRED_SECRETS(config)) out.push(secrets.has(s) ? ok(`secret ${s} set`) : fail(`secret ${s} is missing: gh secret set ${s} --repo ${repo} (or CLAUDE_CODE_OAUTH_TOKEN from \`claude setup-token\` for Claude)`));
     if (secrets.has("FACTORY_TOKEN")) out.push({ ...ok("secret FACTORY_TOKEN set (factory pushes start workflows)"), hasToken: true });
     else if (info.visibility === "PUBLIC") out.push(warn("no FACTORY_TOKEN: in a public repo the PR's own CI waits for your approval (the build's dispatched CI still runs); a PAT in FACTORY_TOKEN removes the wait"));
     if (!secrets.has("CLAUDE_API_KEY")) out.push(warn("CLAUDE_API_KEY is not set: the architect review skips"));

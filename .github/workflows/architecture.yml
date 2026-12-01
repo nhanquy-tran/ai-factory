@@ -13,6 +13,7 @@ on:
     secrets:
       DEEPSEEK_API_KEY: { required: false }
       CLAUDE_API_KEY: { required: false }
+      CLAUDE_CODE_OAUTH_TOKEN: { required: false }
 
 jobs:
   config:
@@ -50,7 +51,7 @@ jobs:
         id: prompts
         env:
           DAYS: ${{ inputs.days }}
-          HAS_CLAUDE: ${{ secrets.CLAUDE_API_KEY != '' && vars.FACTORY_REVIEW_PROVIDER != 'deepseek' }}
+          HAS_CLAUDE: ${{ (secrets.CLAUDE_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '') && vars.FACTORY_REVIEW_PROVIDER != 'deepseek' }}
           VAR_MODEL: ${{ vars.FACTORY_STEWARD_MODEL }}
         run: |
           node .factory/core/scripts/arch-facts.mjs "$DAYS" > /tmp/facts.md
@@ -66,7 +67,8 @@ jobs:
         env:
           GH_TOKEN: ""
         with:
-          anthropic_api_key: ${{ env.PROVIDER == 'anthropic' && secrets.CLAUDE_API_KEY || secrets.DEEPSEEK_API_KEY }}
+          anthropic_api_key: ${{ env.PROVIDER != 'anthropic' && secrets.DEEPSEEK_API_KEY || (secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && secrets.CLAUDE_API_KEY || '') }}
+          claude_code_oauth_token: ${{ env.PROVIDER == 'anthropic' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           allowed_bots: github-actions
           github_token: ${{ github.token }}
           prompt: |
