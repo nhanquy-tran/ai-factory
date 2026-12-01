@@ -84,12 +84,16 @@ const readLines = (file) =>
 // Role and target (issue or PR number) from the sub-agent's one-line description.
 export function classify(description = "") {
   const d = description.trim();
-  const number = Number(/#(\d+)/.exec(d)?.[1]) || undefined;
-  const role = /^review\b/i.test(d) ? "reviewer"
+  // "#44", "PR 109", "PR #109", "issue 12".
+  const number = Number((/#(\d+)/.exec(d) || /\b(?:PR|issue)\s+(\d+)\b/i.exec(d))?.[1]) || undefined;
+  // Reviews come first: "Build gate review PR 109" is the gate reviewing a build, not a build.
+  const role = /\barchitect\b/i.test(d) ? "architect"
+    : /\breview\b/i.test(d) && !/\bcompletion review\b/i.test(d) ? "reviewer"
     : /^(fix round|fix\b|debug)/i.test(d) ? "debugger"
+    : /^(tests?|e2e)\b/i.test(d) ? "test-writer"
     : /\b(spec|specs|openspec)\b/i.test(d) && !/^(build|resume|implement)/i.test(d) ? "spec-writer"
     : /^(build|resume|implement|finish)\b/i.test(d) ? "developer"
-    : /\btest/i.test(d) ? "test-writer"
+    : /\btests?\b/i.test(d) ? "test-writer"
     : "lead";
   return { role, number };
 }
