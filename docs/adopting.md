@@ -57,6 +57,8 @@ tools:
   allow: []                      # extra allowlist entries for the build agents, e.g. ["Bash(./gradlew:*)"]
 risk:
   sensitive: [auth, profiles]    # capabilities that always get the architect and two review stages
+  new_capability_is_risky: true  # false for a greenfield app: a new capability alone no longer needs the risky design sections
+spec: {}                         # spec gate overrides; see "Spec gate rules" below
 models:
   build: { provider: deepseek, model: deepseek-v4-pro, min_balance_usd: 5 }
   review: { provider: anthropic, model: claude-sonnet-5-5 }
@@ -87,3 +89,19 @@ Repo variables override the config for quick changes: `FACTORY_SCHEDULER=off`, `
 ## Apps that do not build with npm
 
 The workflows run the app's own commands, so any stack works once its config says how to check, build and run tests: `commands.check`, `commands.build`, `tests.run` (a command that takes test files or folders and fails when a test fails), `tests.glob`, the acceptance folder and `tools.allow`. When `tests.run` or `tools.allow` differ from the defaults, the build agents also get one prompt line naming the app's commands, and their allowlists gain `tests.run` and `tools.allow`; npm apps on the defaults see no change. A stack pack bundles these values with rules and platform notes: `packs/android-compose/README.md` is the Gradle example.
+
+### Spec gate rules
+
+The spec eval (`scripts/spec-lint.mjs`) starts from rules calibrated on Next.js apps, then applies each pack's `packs/<pack>/spec-rules.json` in `packs` order, then the app's `spec:` key. Set only what differs:
+
+| Key | Default (npm) | Meaning |
+|---|---|---|
+| `max_names` / `warn_names` | 12 / 8 | backticked function, type and component names in proposal and design: above `max_names` fails, above `warn_names` warns |
+| `max_pages`, `page_pattern` | 2, Next.js `page.tsx` paths | distinct matches of the pattern; above the limit fails |
+| `ui_pattern`, `wiring_lines` | `.tsx` or `<web_root>/app/`; `Forms:`, `Navigation:` | a plan that matches needs `## Wiring` with these lines |
+| `data_pattern`, `access_lines` | migrations folder, `lib/data/`, RLS, `.from(`, `.rpc(`; five lines | a plan that matches needs `## Access` with these lines |
+| `module_pattern` | none | `Touches:` entries that match are modules or hot paths, never capabilities |
+
+An empty pattern turns its rule off; empty `*_lines` require the heading only. `config.mjs env` checks the values (numbers, valid regexes) and exports the app's `spec:` as `FC_SPEC_RULES`.
+
+`risk.new_capability_is_risky: false` suits a greenfield app where almost every change adds a capability: those changes no longer need `## Data model`, `## Contracts`, `## Failure modes`, `## Alternatives` and `## ADR impact` for that reason alone. Sensitive capabilities, migrations, three or more capabilities, a new dependency, a new ADR and owner labels still make a change risky.

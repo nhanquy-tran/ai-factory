@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { riskOf } from "./risk-tier.mjs";
+import { specRules } from "./spec-lint.mjs";
 
 let root;
 const put = (path, text) => {
@@ -75,5 +76,31 @@ describe("riskOf", () => {
     change({ touches: "limit-badge", caps: ["limit-badge"] });
     const r = riskOf({ root, change: "c", labels: ["full-mode", "privacy", "enhancement"], addsAdr: true });
     expect(r.reasons).toEqual(["label full-mode", "label privacy", "adds an ADR"]);
+  });
+
+  it("lets a greenfield app add a capability without making the change risky", () => {
+    change({ touches: "weekly-digest", caps: ["weekly-digest"] });
+    expect(riskOf({ root, change: "c", newCapabilityRisky: false })).toEqual({ risky: false, reasons: [] });
+    process.env.FC_NEW_CAPABILITY_RISKY = "off";
+    try {
+      expect(riskOf({ root, change: "c" }).risky).toBe(false);
+    } finally {
+      delete process.env.FC_NEW_CAPABILITY_RISKY;
+    }
+    expect(riskOf({ root, change: "c" }).reasons).toEqual(["new capability weekly-digest"]);
+  });
+
+  it("keeps the other triggers when new capabilities are not risky", () => {
+    change({ touches: "weekly-digest, limit-badge, daily-limits", caps: ["weekly-digest"] });
+    expect(riskOf({ root, change: "c", newCapabilityRisky: false }).reasons).toEqual(["touches 3 capabilities"]);
+    change({ touches: "auth, weekly-digest, supabase/migrations", caps: ["auth", "weekly-digest"] });
+    expect(riskOf({ root, change: "c", sensitive: ["auth"], newCapabilityRisky: false }).reasons).toEqual(["database migration", "sensitive capability auth"]);
+  });
+
+  it("does not count Gradle modules in Touches as capabilities when the pack names them", () => {
+    change({ touches: "limit-badge, app, core", caps: ["limit-badge"] });
+    expect(riskOf({ root, change: "c" }).reasons).toEqual(["touches 3 capabilities"]);
+    const rules = specRules({ packs: ["android-compose"], app: {} });
+    expect(riskOf({ root, change: "c", rules }).risky).toBe(false);
   });
 });
