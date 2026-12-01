@@ -105,6 +105,12 @@ export function localChecks(root) {
 
   const agents = LIGHT_ROLES.filter((r) => !existsSync(join(root, ".claude/agents", `${r}.md`)));
   if (agents.length) out.push(warn(`desktop agent pointers missing: ${agents.join(", ")}`));
+  if (existsSync(join(root, ".factory/core/scripts")) && !existsSync(join(root, ".factory/core/node_modules/yaml"))) {
+    out.push(warn(".factory/core has no dependencies: scripts run by hand ignore .factory/config.yml. Run `npm --prefix .factory/core ci --omit=dev` once"));
+  }
+  if (pkg.scripts?.["factory:core"] && !pkg.scripts["factory:core"].includes("npm --prefix .factory/core ci")) {
+    out.push(warn('package.json "factory:core" does not install the core\'s dependencies: append ` && npm --prefix .factory/core ci --omit=dev --no-audit --no-fund --silent`'));
+  }
   return out;
 }
 

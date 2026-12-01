@@ -3,6 +3,8 @@
 # requirement-to-test trace when traceability.id is set (FC_TRACE_ID). Fast, static checks only.
 set -euo pipefail
 CORE="$(cd "$(dirname "$0")/.." && pwd)"
+# Run by hand on the desktop, nothing exported the config: load it (else no pack gate would run at all).
+if [ -z "${FC_PACKS+x}" ] && [ -f .factory/config.yml ]; then eval "$(node "$CORE/scripts/app-config.mjs" sh)"; fi
 IFS=',' read -ra PACKS <<< "${FC_PACKS:-}"
 for p in "${PACKS[@]}"; do
   [ -z "$p" ] && continue

@@ -6,9 +6,14 @@
 import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { ensureAppEnv } from "./app-config.mjs";
 import { namedTestFiles, readText } from "./app-env.mjs";
 import { lintChange } from "./spec-lint.mjs";
 import { riskOf } from "./risk-tier.mjs";
+
+// Run by hand on the desktop, nothing exported the app's settings: load .factory/config.yml.
+const loaded = await ensureAppEnv(".");
+if (loaded.warning) console.error(loaded.warning);
 
 const [mode, change, ...rest] = process.argv.slice(2);
 if (!mode || !change) {

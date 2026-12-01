@@ -294,8 +294,9 @@ export function writeAgents(root) {
   return written;
 }
 
+// The core's one runtime dependency (yaml) lets its scripts read .factory/config.yml when run by hand.
 const coreScript = (ref) =>
-  `node -e "require('fs').rmSync('.factory/core',{recursive:true,force:true})" && git clone -q --depth 1 --branch ${ref} https://github.com/${REPO} .factory/core`;
+  `node -e "require('fs').rmSync('.factory/core',{recursive:true,force:true})" && git clone -q --depth 1 --branch ${ref} https://github.com/${REPO} .factory/core && npm --prefix .factory/core ci --omit=dev --no-audit --no-fund --silent`;
 
 function openspecConfig(d) {
   return [
