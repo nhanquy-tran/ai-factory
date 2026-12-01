@@ -285,7 +285,8 @@ export function writeAgents(root) {
     if (existsSync(file) && !readFileSync(file, "utf8").includes(REPO)) continue;
     if (!existsSync(join(CORE, "agents", `${role}.md`))) continue;
     const text = agentStub(role, config.packs, config.models.local[role]);
-    if (existsSync(file) && readFileSync(file, "utf8") === text) continue;
+    // A Windows checkout has CRLF; only a real change counts as a write.
+    if (existsSync(file) && readFileSync(file, "utf8").replace(/\r\n?/g, "\n") === text) continue;
     mkdirSync(dir, { recursive: true });
     writeFileSync(file, text);
     written.push(`.claude/agents/${role}.md`);

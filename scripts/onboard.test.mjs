@@ -209,6 +209,13 @@ describe("writeAgents", () => {
     expect(read(".claude/agents/architect.md")).not.toMatch(/^model:/m);
     expect(writeAgents(root)).toEqual([]);
   });
+
+  it("does not rewrite a pointer that differs only in CRLF line endings (Windows checkout)", () => {
+    init(root, { install: false });
+    const file = join(root, ".claude/agents/architect.md");
+    writeFileSync(file, read(".claude/agents/architect.md").replace(/\n/g, "\r\n"));
+    expect(writeAgents(root)).toEqual([]);
+  });
 });
 
 describe("agentStub", () => {
