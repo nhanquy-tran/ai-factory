@@ -184,6 +184,14 @@ export function metricsComment(r, target) {
   return `Factory metrics: **${r.role}** · claude-local · ${r.models.join(", ")} · ≈$${json.cost_usd.toFixed(2)} at API prices (subscription, not billed) · ${k(t.input + t.cache_write_5m + t.cache_write_1h + t.cache_read)} in / ${k(t.output)} out tokens · ${r.turns} turns · ${Math.round(r.durationMs / 60000)} min · ${r.description}\n\n<!-- factory-metrics ${JSON.stringify(json)} -->`;
 }
 
+// "Build data-sync change" names a change, not an issue: the PR whose branch carries that name is its target.
+export function prForChange(description, prs) {
+  const name = /^(?:build|resume|implement|finish)\s+(?:the\s+)?([\w-]+)\s+change\b/i.exec(description)?.[1]?.toLowerCase();
+  if (!name) return undefined;
+  const hits = prs.filter((p) => p.headRefName.toLowerCase().split("/").pop().replace(/^\d+-/, "") === name);
+  return hits.length === 1 ? hits[0].number : undefined;
+}
+
 // Posts one comment per record on its issue or PR (records without one go on `fallback`), and updates the
 // comment of a record that grew since (the lead's current day). `gh(args, input)` runs the GitHub CLI.
 export function postUsage(records, { repo, fallback, gh }) {
