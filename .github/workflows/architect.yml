@@ -15,6 +15,7 @@ on:
       factory_ref: { type: string, default: v1 }
     secrets:
       CLAUDE_API_KEY: { required: false }
+      CLAUDE_CODE_OAUTH_TOKEN: { required: false }
       DEEPSEEK_API_KEY: { required: false }
 
 jobs:
@@ -68,7 +69,7 @@ jobs:
       - name: Architect provider
         if: steps.risk.outputs.risk == 'high'
         env:
-          HAS_CLAUDE: ${{ secrets.CLAUDE_API_KEY != '' && vars.FACTORY_REVIEW_PROVIDER != 'deepseek' }}
+          HAS_CLAUDE: ${{ (secrets.CLAUDE_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '') && vars.FACTORY_REVIEW_PROVIDER != 'deepseek' }}
           VAR_MODEL: ${{ vars.FACTORY_REVIEW_MODEL }}
         run: |
           if [ "$HAS_CLAUDE" = "true" ] && [ "$FC_REVIEW_PROVIDER" != "deepseek" ]; then
@@ -89,7 +90,8 @@ jobs:
         continue-on-error: true
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ env.PROVIDER == 'anthropic' && secrets.CLAUDE_API_KEY || secrets.DEEPSEEK_API_KEY }}
+          anthropic_api_key: ${{ env.PROVIDER != 'anthropic' && secrets.DEEPSEEK_API_KEY || (secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && secrets.CLAUDE_API_KEY || '') }}
+          claude_code_oauth_token: ${{ env.PROVIDER == 'anthropic' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           github_token: ${{ github.token }}
           allowed_bots: github-actions
           prompt: |

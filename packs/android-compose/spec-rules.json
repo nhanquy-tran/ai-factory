@@ -1,0 +1,11 @@
+{
+  "max_names": 64,
+  "warn_names": 48,
+  "max_pages": 2,
+  "page_pattern": "\\b[A-Z]\\w*Screen\\b",
+  "ui_pattern": "@Composable|\\bfeature/|\\bcore/ui\\b|\\b[A-Z]\\w*Screen\\b|/ui/[\\w/]*\\.kt\\b",
+  "data_pattern": "@Entity\\b|@Dao\\b|\\bRoom(Database)?\\b|\\bDataStore\\b|\\bdata/local\\b",
+  "module_pattern": "^:?(app|core|data|feature)([/:]|$)",
+  "wiring_lines": [],
+  "access_lines": []
+}

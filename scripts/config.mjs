@@ -32,11 +32,20 @@ export const DEFAULTS = {
   tools: { allow: [] },
   // Agent step timeouts in minutes. Gradle apps need more: each test run compiles modules.
   timeouts: { test_writer: 15, developer: 25, debugger: 15, verdict: 10, verifier: 10 },
-  risk: { sensitive: [] },
+  // new_capability_is_risky: false lets a greenfield app add capabilities without the risky design sections.
+  risk: { sensitive: [], new_capability_is_risky: true },
+  // Spec gate overrides (scripts/spec-lint.mjs): built-in rules, then each pack's spec-rules.json, then these.
+  spec: {},
   models: {
     build: { provider: "deepseek", model: "deepseek-v4-pro", min_balance_usd: 5 },
     review: { provider: "anthropic", model: "claude-sonnet-5-5" },
+    // Claude Code model per role for desktop agents (`ai-factory agents`), e.g. { developer: sonnet, spec-writer: opus }.
+    local: {},
   },
+  // Requirement IDs (e.g. "[A-Z]+-\\d{2,}") that every test must trace to; empty = off. Checked by the pack gates.
+  traceability: { id: "" },
+  // android-compose pack privacy gate: modules allowed to hold network code, and whether src/main may log.
+  android: { network_modules: [], no_logging: false },
   // web_paths: regex for UI work (web lanes); shared_lanes: builds outside UI and migrations that may run together.
   scheduler: { enabled: true, max_parallel: 3, web_lanes: 2, shared_lanes: 1, web_paths: "\\.tsx\\b|apps/web/", min_queue: 5 },
   dashboard: { colour: "#2457d6" },
@@ -75,6 +84,41 @@ export function globToRegex(glob) {
   return `${re}$`;
 }
 
+// Keys of `spec:` in config.yml and of a pack's spec-rules.json. An empty pattern turns its rule off.
+export const SPEC_KEYS = {
+  max_names: "number",
+  warn_names: "number",
+  max_pages: "number",
+  light_scenarios: "number",
+  full_scenarios: "number",
+  page_pattern: "regex",
+  ui_pattern: "regex",
+  data_pattern: "regex",
+  module_pattern: "regex",
+  wiring_lines: "labels",
+  access_lines: "labels",
+};
+
+export function specProblems(spec, where = "spec") {
+  if (!isObject(spec)) return [`${where} must be a mapping`];
+  const problems = [];
+  for (const [k, v] of Object.entries(spec)) {
+    const kind = SPEC_KEYS[k];
+    if (!kind) problems.push(`${where}.${k} is not a known key (${Object.keys(SPEC_KEYS).join(", ")})`);
+    else if (kind === "number") {
+      if (!Number.isInteger(v) || v < 0) problems.push(`${where}.${k} must be a whole number, 0 or more`);
+    } else if (kind === "regex") {
+      if (typeof v !== "string" || /[\n\r]/.test(v)) problems.push(`${where}.${k} must be one line of text`);
+      else {
+        try { new RegExp(v); } catch { problems.push(`${where}.${k} is not a valid regular expression`); }
+      }
+    } else if (!Array.isArray(v) || !v.every((l) => typeof l === "string" && /^\w[\w ]*:$/.test(l))) {
+      problems.push(`${where}.${k} must be a list of labels ending in a colon, e.g. ["Navigation:"]`);
+    }
+  }
+  return problems;
+}
+
 export function loadConfig(raw) {
   const problems = [];
   if (!isObject(raw)) return { config: DEFAULTS, problems: ["config is empty or not a mapping"] };
@@ -101,6 +145,19 @@ export function loadConfig(raw) {
   if (!Array.isArray(config.tools.allow) || config.tools.allow.some((t) => typeof t !== "string" || /[,"\n\r]/.test(t))) {
     problems.push("tools.allow must be a list of allowlist entries without commas or quotes, e.g. Bash(./gradlew:*)");
   }
+  if (!isObject(config.models.local) || Object.values(config.models.local).some((m) => typeof m !== "string" || !/^[\w.-]+$/.test(m))) {
+    problems.push("models.local must map roles to Claude Code model names, e.g. { developer: sonnet }");
+  }
+  if (typeof config.traceability.id !== "string") problems.push("traceability.id must be a regular expression as text");
+  else if (config.traceability.id) {
+    try { new RegExp(config.traceability.id); } catch { problems.push("traceability.id is not a valid regular expression"); }
+  }
+  if (!Array.isArray(config.android.network_modules) || config.android.network_modules.some((m) => typeof m !== "string" || /[,\n\r]/.test(m))) {
+    problems.push("android.network_modules must be a list of module paths, e.g. [data/ai-summary]");
+  }
+  if (typeof config.android.no_logging !== "boolean") problems.push("android.no_logging must be true or false");
+  if (typeof config.risk.new_capability_is_risky !== "boolean") problems.push("risk.new_capability_is_risky must be true or false");
+  problems.push(...specProblems(config.spec));
   return { config, problems };
 }
 
@@ -147,12 +204,17 @@ export function envLines(config, repoName = "") {
     FC_APPEND_ONLY: list(c.paths.append_only),
     FC_SOURCES: list(c.paths.sources),
     FC_SENSITIVE: list(c.risk.sensitive),
+    FC_NEW_CAPABILITY_RISKY: onOff(c.risk.new_capability_is_risky),
+    FC_SPEC_RULES: JSON.stringify(c.spec),
     FC_TEST_RUN: c.tests.run,
     FC_TEST_GLOBS: list(c.tests.glob),
     FC_TEST_PATTERN: c.tests.pattern,
     FC_ACCEPTANCE_DIR: c.tests.acceptance_dir,
     FC_ACCEPTANCE_GLOB: c.tests.acceptance_glob,
     FC_TEST_NO_RUN: c.tests.no_run,
+    FC_TRACE_ID: c.traceability.id,
+    FC_ANDROID_NETWORK_MODULES: list(c.android.network_modules),
+    FC_ANDROID_NO_LOGGING: onOff(c.android.no_logging),
     FC_TOOLS_EXTRA: extraTools(c),
     FC_AGENT_COMMANDS: agentCommands(c),
     FC_TIMEOUT_TEST_WRITER: String(c.timeouts.test_writer),

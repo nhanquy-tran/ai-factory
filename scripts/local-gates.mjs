@@ -1,0 +1,232 @@
+// The build's gates for a branch built on the desktop (a local Claude builder in a git worktree), so a
+// local build is held to the same rules as a factory build in Actions, without trusting the builder:
+//   tests committed first (a `test: ...` commit), test files unchanged after that commit, protected paths
+//   untouched, tests fail before the implementation (optional), every scenario has a test, the app's
+//   check + pack gates + build pass, and the same tests pass after the implementation.
+// Usage: ai-factory gates [--base main] [--tests <sha>] [--change <name>] [--no-red] [--post <pr>]
+//        [--metrics test-writer=tokens/ms,developer=tokens/ms]
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { envLines } from "./config.mjs";
+import { readConfig } from "./doctor.mjs";
+import { CORE } from "./onboard.mjs";
+import { protectedChanges } from "./protected-paths.mjs";
+
+const BUF = 64 * 1024 * 1024;
+export const TEST_COMMIT = /^test(\([^)]*\))?:/;
+
+export function gitIn(root) {
+  return (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: BUF, stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+// Runs a shell command line (the app's check, build or test command) and returns { ok, out }.
+export function shellIn(root, env) {
+  return (cmd) => {
+    const r = spawnSync(cmd, { cwd: root, env, shell: process.platform === "win32" ? "bash" : "/bin/bash", encoding: "utf8", maxBuffer: BUF });
+    return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+  };
+}
+
+// The newest `test: ...` commit on the branch is where the test writer handed over to the developer.
+export function findTestsCommit(git, mergeBase) {
+  const log = git("log", "--format=%H %s", `${mergeBase}..HEAD`);
+  const hit = log.split("\n").filter(Boolean).find((l) => TEST_COMMIT.test(l.slice(41)));
+  return hit?.slice(0, 40);
+}
+
+// The open change, or the archived one (`archive/<date>-<name>`) a local builder made before its PR.
+export function resolveChange(root, git, mergeBase, name) {
+  const changes = join(root, "openspec", "changes");
+  if (name && existsSync(join(changes, name))) return name;
+  const archived = existsSync(join(changes, "archive")) ? readdirSync(join(changes, "archive")) : [];
+  if (name) {
+    const hit = archived.find((d) => d === name || d.endsWith(`-${name}`));
+    return hit ? `archive/${hit}` : undefined;
+  }
+  const added = git("diff", "--name-only", "--diff-filter=A", mergeBase, "HEAD", "--", "openspec/changes")
+    .split("\n")
+    .map((f) => /^openspec\/changes\/((?:archive\/)?[^/]+)\//.exec(f)?.[1])
+    .filter((c) => c && c !== "archive");
+  return [...new Set(added)][0];
+}
+
+// Tests may be weakened only by editing them after the tests commit; protected paths are checked over
+// the whole branch, so the test writer is held to them too.
+export function guard({ git, testsSha, mergeBase, testFiles, config }) {
+  const changed = testFiles.filter((f) => {
+    try {
+      git("diff", "--quiet", testsSha, "HEAD", "--", f);
+      return false;
+    } catch {
+      return true;
+    }
+  });
+  const prot = protectedChanges(git("diff", "--name-status", mergeBase, "HEAD"), config.paths.protected, config.paths.migrations);
+  if (!changed.length && !prot.length) return { ok: true, text: "pass" };
+  return { ok: false, text: `fail (${changed.length ? `tests changed after ${testsSha.slice(0, 7)}: ${changed.join(" ")}` : ""}${changed.length && prot.length ? "; " : ""}${prot.length ? `protected: ${prot.join(" ")}` : ""})` };
+}
+
+// Ignored files the red worktree needs to run tests like the main checkout does: installed node_modules
+// (npm workspaces keep them at the root and in apps/*, packages/*), the cloned factory core (test commands
+// such as the Gradle runner live there) and Gradle's local.properties (SDK path). Without them the tests
+// would fail for the wrong reason and red would pass falsely. Returns the links it made: they must be
+// removed with unlinkLinks before the worktree is deleted, or deleting it follows them into their targets.
+export function prepareWorktree(root, wt) {
+  const linked = ["node_modules", ".factory/core", ...["apps", "packages"].flatMap((d) => (existsSync(join(root, d)) ? readdirSync(join(root, d)).map((s) => join(d, s, "node_modules")) : []))];
+  const links = [];
+  for (const rel of linked) {
+    if (existsSync(join(root, rel)) && !existsSync(join(wt, rel)) && existsSync(join(wt, rel, ".."))) {
+      symlinkSync(join(root, rel), join(wt, rel), "junction");
+      links.push(join(wt, rel));
+    }
+  }
+  if (existsSync(join(root, "local.properties")) && !existsSync(join(wt, "local.properties"))) copyFileSync(join(root, "local.properties"), join(wt, "local.properties"));
+  return links;
+}
+
+// Removes the links themselves, never what they point to. Returns false if any link is still there.
+export function unlinkLinks(links) {
+  for (const link of links) {
+    try {
+      if (!lstatSync(link).isSymbolicLink()) continue;
+    } catch {
+      continue;
+    }
+    try {
+      unlinkSync(link);
+    } catch {
+      try {
+        rmdirSync(link);
+      } catch {}
+    }
+  }
+  return links.every((l) => {
+    try {
+      lstatSync(l);
+      return false;
+    } catch {
+      return true;
+    }
+  });
+}
+
+// Runs the test writer's tests on the tests commit alone: they must fail there, or they test nothing new.
+export function redCheck({ root, git, testsSha, testFiles, config, env, shell = shellIn }) {
+  const wt = mkdtempSync(join(tmpdir(), "factory-red-"));
+  let links = [];
+  try {
+    git("worktree", "add", "--detach", wt, testsSha);
+    links = prepareWorktree(root, wt);
+    const r = shell(wt, env)(`${config.tests.run} ${testFiles.join(" ")}`);
+    if (r.ok) return { ok: false, text: "fail (tests already pass without the implementation)" };
+    if (new RegExp(config.tests.no_run).test(r.out)) return { ok: false, text: "fail (tests do not run on the tests commit)", out: r.out };
+    return { ok: true, text: "pass (tests fail before implementation)" };
+  } finally {
+    // A link left in place would let the delete below reach the app's node_modules or factory core.
+    if (unlinkLinks(links)) {
+      try {
+        git("worktree", "remove", "--force", wt);
+      } catch {
+        rmSync(wt, { recursive: true, force: true });
+      }
+    } else {
+      console.error(`gates: could not remove the links in ${wt}; left it in place (remove the links, then the folder)`);
+      try {
+        git("worktree", "prune");
+      } catch {}
+    }
+  }
+}
+
+export function parseMetrics(text = "") {
+  return text.split(",").filter(Boolean).map((part) => {
+    const [agent, rest = ""] = part.split("=");
+    const [tokens, ms] = rest.split("/").map(Number);
+    return { agent: agent.trim(), tokens: tokens || 0, duration_ms: ms || 0 };
+  });
+}
+
+// Same table as a factory PR, so the reviewer and the gate read local and factory builds alike.
+export function evidence(r, metrics = []) {
+  const row = (name, v) => `| ${name} | ${v ?? "not run"} |`;
+  const lines = [
+    "## Evidence (local build, `ai-factory gates`)",
+    "",
+    "| Gate | Result |",
+    "|---|---|",
+    row("Tests written first by a separate agent", r.testsSha ? `commit ${r.testsSha.slice(0, 7)}` : "fail (no `test:` commit on the branch)"),
+    row("Tests not weakened, protected files untouched", r.guard),
+    row("Eval: tests fail before implementation", r.red),
+    row("Eval: every scenario has a test with its title", r.coverage),
+    row("Eval: same tests pass after implementation", r.green),
+    row("Check, pack gates and build", r.gate),
+    "",
+    `Change: \`${r.change ?? "not found"}\` · test files: ${r.testFiles?.length ?? 0} · base: \`${r.mergeBase?.slice(0, 7) ?? "?"}\``,
+  ];
+  for (const m of metrics) {
+    const json = { ...m, provider: "claude-local", model: m.model ?? "claude-code", cost_usd: 0, cost_source: "subscription", number: r.number ?? 0, workflow: "local build" };
+    lines.push("", `Factory metrics: **${m.agent}** · claude-local · subscription · ${m.tokens} tokens · ${Math.round(m.duration_ms / 60000)} min`, `<!-- factory-metrics ${JSON.stringify(json)} -->`);
+  }
+  if (r.tail) lines.push("", "<details><summary>Gate output (last lines)</summary>", "", "```", r.tail, "```", "</details>");
+  return lines.join("\n");
+}
+
+// Every gate that ran passed; red may be skipped with --no-red.
+export const passed = (r) =>
+  Boolean(r.testsSha) && r.coverageOk === true && [r.guard, r.green, r.gate, r.red ?? "pass"].every((v) => typeof v === "string" && v.startsWith("pass"));
+
+export function runGates(root, opts = {}, deps = {}) {
+  const git = deps.git ?? gitIn(root);
+  const { config, problems } = readConfig(root);
+  if (problems?.length) throw new Error(problems.join("; "));
+  const env = { ...process.env, ...Object.fromEntries(envLines(config, "").map((l) => l.split(/=(.*)/s).slice(0, 2))), MODE: config.mode };
+  const shell = deps.shell ?? shellIn;
+  const sh = shell(root, env);
+
+  if (/\.factory\/core\//.test(`${config.tests.run} ${config.commands.check}`) && !existsSync(join(root, ".factory/core"))) {
+    throw new Error("the test or check command uses .factory/core/, which is missing: run npm run factory:core (or clone the factory there) first");
+  }
+  if (git("status", "--porcelain")) throw new Error("the worktree has uncommitted changes; commit them first (the gates check commits)");
+  const base = opts.base ?? "main";
+  const mergeBase = git("merge-base", base, "HEAD");
+  const r = { mergeBase };
+  r.testsSha = opts.tests ? git("rev-parse", opts.tests) : findTestsCommit(git, mergeBase);
+  r.change = resolveChange(root, git, mergeBase, opts.change);
+  if (!r.testsSha) return r;
+
+  const pattern = new RegExp(config.tests.pattern);
+  r.testFiles = git("diff", "--name-only", "--diff-filter=AM", `${r.testsSha}~1`, r.testsSha).split("\n").filter((f) => f && pattern.test(f));
+  r.guard = guard({ git, testsSha: r.testsSha, mergeBase, testFiles: r.testFiles, config }).text;
+
+  if (!r.testFiles.length) r.red = r.green = "fail (the tests commit has no test files)";
+  else {
+    if (opts.red !== false) r.red = (deps.red ?? redCheck)({ root, git, testsSha: r.testsSha, testFiles: r.testFiles, config, env, shell }).text;
+    const green = sh(`${config.tests.run} ${r.testFiles.join(" ")}`);
+    r.green = green.ok ? "pass" : "fail (see the gate output)";
+    if (!green.ok) r.tail = green.out.split("\n").slice(-40).join("\n");
+  }
+
+  if (r.change) {
+    const cov = sh(`node "${join(CORE, "scripts/factory-eval.mjs")}" coverage "${r.change}" ${r.testFiles.map((f) => `"${f}"`).join(" ")}`);
+    // The eval reports rather than fails (the build reads its report), so judge by the counts.
+    const m = /((\d+)\/(\d+) scenarios have a test with their title)/.exec(cov.out);
+    const summary = m?.[1];
+    r.coverageOk = cov.ok && Boolean(m) && m[2] === m[3] && m[3] !== "0";
+    r.coverage = r.coverageOk ? summary : `fail (${summary ?? "see the gate output"})`;
+    if (!r.coverageOk) r.tail = [r.tail, cov.out.split("\n").filter((l) => l.startsWith("- missing")).join("\n")].filter(Boolean).join("\n");
+  } else r.coverage = "fail (no OpenSpec change found on the branch; pass --change)";
+
+  const steps = [config.commands.check, `bash "${join(CORE, "scripts/pack-gates.sh")}"`, config.commands.build].filter(Boolean);
+  for (const cmd of steps) {
+    const out = sh(cmd);
+    if (!out.ok) {
+      r.gate = `fail (\`${cmd.replace(CORE, "<core>")}\`)`;
+      r.tail = out.out.split("\n").slice(-40).join("\n");
+      break;
+    }
+  }
+  r.gate ??= "pass";
+  return r;
+}

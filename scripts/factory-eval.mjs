@@ -6,7 +6,7 @@
 import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { namedTestFiles } from "./app-env.mjs";
+import { namedTestFiles, readText } from "./app-env.mjs";
 import { lintChange } from "./spec-lint.mjs";
 import { riskOf } from "./risk-tier.mjs";
 
@@ -63,7 +63,7 @@ function evalSpec() {
   let scenCount = 0;
   let noGiven = 0;
   for (const file of files) {
-    for (const req of parseSpec(readFileSync(file, "utf8"))) {
+    for (const req of parseSpec(readText(file))) {
       reqCount++;
       if (!req.scenarios.length) problems.push(`requirement "${req.title}" has no scenario`);
       for (const sc of req.scenarios) {
@@ -76,7 +76,7 @@ function evalSpec() {
   }
   if (noGiven) details.push(`- note: ${noGiven} scenarios have no GIVEN`);
 
-  const tasks = existsSync(join(dir, "tasks.md")) ? readFileSync(join(dir, "tasks.md"), "utf8") : "";
+  const tasks = existsSync(join(dir, "tasks.md")) ? readText(join(dir, "tasks.md")) : "";
   if (!namedTestFiles(tasks).length) problems.push("tasks.md names no test file");
 
   try {
@@ -104,9 +104,9 @@ function evalSpec() {
 }
 
 function evalCoverage(testFiles) {
-  const scenarios = specFiles().flatMap((f) => parseSpec(readFileSync(f, "utf8")).flatMap((r) => r.scenarios.map((s) => s.title)));
+  const scenarios = specFiles().flatMap((f) => parseSpec(readText(f)).flatMap((r) => r.scenarios.map((s) => s.title)));
   // Unchanged scenarios of a MODIFIED requirement keep their test in the file the spec names, which the build may not touch.
-  const named = specFiles().flatMap((f) => [...readFileSync(f, "utf8").matchAll(/File:\s*`([^`]+)`/g)].flatMap((m) => namedTestFiles(m[1])));
+  const named = specFiles().flatMap((f) => [...readText(f).matchAll(/File:\s*`([^`]+)`/g)].flatMap((m) => namedTestFiles(m[1])));
   const names = [];
   for (const f of [...new Set([...testFiles, ...named])].filter((t) => existsSync(t))) {
     // Also matches chained modifiers with arguments: it.skipIf(cond)("title"), test.each(rows)("title").
@@ -114,7 +114,7 @@ function evalCoverage(testFiles) {
     const title = f.endsWith(".kt")
       ? /\bfun\s+`([^`]+)`|@DisplayName\(\s*"([^"]+)"/g
       : /\b(?:it|test)(?:\.\w+(?:\((?:[^()]|\([^()]*\))*\))?)*\(\s*(["'`])(.+?)\1/g;
-    for (const m of readFileSync(f, "utf8").matchAll(title)) names.push(normalize(f.endsWith(".kt") ? m[1] ?? m[2] : m[2]));
+    for (const m of readText(f).matchAll(title)) names.push(normalize(f.endsWith(".kt") ? m[1] ?? m[2] : m[2]));
   }
   const covered = (title) => {
     const t = normalize(title);

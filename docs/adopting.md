@@ -57,6 +57,8 @@ tools:
   allow: []                      # extra allowlist entries for the build agents, e.g. ["Bash(./gradlew:*)"]
 risk:
   sensitive: [auth, profiles]    # capabilities that always get the architect and two review stages
+  new_capability_is_risky: true  # false for a greenfield app: a new capability alone no longer needs the risky design sections
+spec: {}                         # spec gate overrides; see "Spec gate rules" below
 models:
   build: { provider: deepseek, model: deepseek-v4-pro, min_balance_usd: 5 }
   review: { provider: anthropic, model: claude-sonnet-5-5 }
@@ -87,3 +89,43 @@ Repo variables override the config for quick changes: `FACTORY_SCHEDULER=off`, `
 ## Apps that do not build with npm
 
 The workflows run the app's own commands, so any stack works once its config says how to check, build and run tests: `commands.check`, `commands.build`, `tests.run` (a command that takes test files or folders and fails when a test fails), `tests.glob`, the acceptance folder and `tools.allow`. When `tests.run` or `tools.allow` differ from the defaults, the build agents also get one prompt line naming the app's commands, and their allowlists gain `tests.run` and `tools.allow`; npm apps on the defaults see no change. A stack pack bundles these values with rules and platform notes: `packs/android-compose/README.md` is the Gradle example.
+
+### Spec gate rules
+
+The spec eval (`scripts/spec-lint.mjs`) starts from rules calibrated on Next.js apps, then applies each pack's `packs/<pack>/spec-rules.json` in `packs` order, then the app's `spec:` key. Set only what differs:
+
+| Key | Default (npm) | Meaning |
+|---|---|---|
+| `max_names` / `warn_names` | 12 / 8 | backticked function, type and component names in proposal and design: above `max_names` fails, above `warn_names` warns |
+| `max_pages`, `page_pattern` | 2, Next.js `page.tsx` paths | distinct matches of the pattern; above the limit fails |
+| `ui_pattern`, `wiring_lines` | `.tsx` or `<web_root>/app/`; `Forms:`, `Navigation:` | a plan that matches needs `## Wiring` with these lines |
+| `data_pattern`, `access_lines` | migrations folder, `lib/data/`, RLS, `.from(`, `.rpc(`; five lines | a plan that matches needs `## Access` with these lines |
+| `module_pattern` | none | `Touches:` entries that match are modules or hot paths, never capabilities |
+
+An empty pattern turns its rule off; empty `*_lines` require the heading only. `config.mjs env` checks the values (numbers, valid regexes) and exports the app's `spec:` as `FC_SPEC_RULES`.
+
+`risk.new_capability_is_risky: false` suits a greenfield app where almost every change adds a capability: those changes no longer need `## Data model`, `## Contracts`, `## Failure modes`, `## Alternatives` and `## ADR impact` for that reason alone. Sensitive capabilities, migrations, three or more capabilities, a new dependency, a new ADR and owner labels still make a change risky.
+
+## Local builds on the desktop
+
+When the factory cannot build an app in Actions (no API credit, or a build model too slow for the stack), Claude Code on the desktop builds it, held to the same gates. The procedure is the `factory-local-build` skill (`init` copies it to `.claude/skills/`):
+
+1. A test-writer sub-agent writes the tests in a worktree; they are committed alone as `test: scenarios for <change> (#<issue>)`.
+2. A separate developer sub-agent implements, archives the change and commits.
+3. `npx -y github:nhanquy-tran/ai-factory#v1 gates` runs the build's gates on the branch:
+   - a `test:` commit exists;
+   - test files unchanged since that commit, and protected paths untouched;
+   - the tests fail on the tests commit alone (red, in a temporary worktree; `--no-red` skips it);
+   - every scenario has a test with its title;
+   - check, pack gates (and the trace check) and build pass;
+   - the tests pass now (green).
+4. `gates --post <pr> --metrics test-writer=<tokens>/<ms>,developer=<tokens>/<ms>` comments the evidence on the PR, adds `factory-metrics` lines (provider `claude-local`, so the control pane counts local builds), and dispatches the AI review (`models.review`; DeepSeek keeps a second model family checking Claude's code).
+
+Related settings:
+
+| Setting | Effect |
+|---|---|
+| `models.local: { developer: sonnet, test-writer: sonnet, debugger: sonnet }` | `ai-factory agents` writes a `model:` line into each factory agent pointer in `.claude/agents/`, so builders use a faster model and the lead keeps the strongest one |
+| `traceability: { id: "[A-Z]+-\d{2,}" }` | every requirement ID in `openspec/specs` (`### Requirement: BODY-01 ...`) must appear in a test (run with the pack gates) |
+| `android: { network_modules: [], no_logging: true }` | the `android-compose` privacy gate: modules allowed network code; no logging in `src/main` |
+| `CLAUDE_CODE_OAUTH_TOKEN` secret | every agent step with a Claude model runs on a Claude Code subscription token (`claude setup-token`) instead of `CLAUDE_API_KEY`; usage counts against the subscription's limits, shared with the desktop. Check your plan's terms before turning it on. |

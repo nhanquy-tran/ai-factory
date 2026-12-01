@@ -6,3 +6,4 @@
 - Health data comes from a fake `HealthSource` with fixed records (oldest first, heart rate in several pages, null `swimmingIntervals` and exercise `log` where the scenario allows it). Never the Samsung Health Data SDK or Health Connect client.
 - A test file that does not compile breaks the whole module's tests: add minimal stubs (functions that `throw NotImplementedError()`) so the new tests compile and fail for the right reason.
 - Hidden acceptance tests (full mode) go in the folder the prompt names (`app/src/test/kotlin/acceptance/<change>/`), as `*Test.kt` classes in a valid package (for example `package acceptance`; hyphens are not allowed in packages).
+- Privacy (no network or logging outside allowed modules) and navigation reachability are enforced statically by the pack gate (`gate.sh`); write JVM tests for behaviour, not scans for imports or routes.
