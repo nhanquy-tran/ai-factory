@@ -209,6 +209,8 @@ export function runGates(root, opts = {}, deps = {}) {
   }
 
   if (r.change) {
+    // The change is archived by now: the eval compares its scenarios with the main spec at the base commit.
+    env.FC_COVERAGE_BASE = mergeBase;
     const cov = sh(`node "${join(CORE, "scripts/factory-eval.mjs")}" coverage "${r.change}" ${r.testFiles.map((f) => `"${f}"`).join(" ")}`);
     // The eval reports rather than fails (the build reads its report), so judge by the counts.
     const m = /((\d+)\/(\d+) scenarios have a test with their title)/.exec(cov.out);
