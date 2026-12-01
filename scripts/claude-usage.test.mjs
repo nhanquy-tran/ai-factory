@@ -59,6 +59,16 @@ describe("classify", () => {
     expect(classify("Write M3 engine specs")).toEqual({ role: "spec-writer", number: undefined });
     expect(classify("Consolidate build status docs")).toEqual({ role: "lead", number: undefined });
   });
+
+  it("reads Family Guardian's gate and architect descriptions (PR numbers without #)", () => {
+    expect(classify("Build gate review PR 109")).toEqual({ role: "reviewer", number: 109 });
+    expect(classify("Spec gate review PR 108")).toEqual({ role: "reviewer", number: 108 });
+    expect(classify("Sonnet architect v2 replay #146")).toEqual({ role: "architect", number: 146 });
+    expect(classify("E2E parent write flows #155")).toEqual({ role: "test-writer", number: 155 });
+    expect(classify("Tests for server actions #154")).toEqual({ role: "test-writer", number: 154 });
+    expect(classify("Build hostnames for #240")).toEqual({ role: "developer", number: 240 });
+    expect(classify("Feature completion review M2 features")).toEqual({ role: "lead", number: undefined });
+  });
 });
 
 describe("sessions and records from transcripts", () => {
