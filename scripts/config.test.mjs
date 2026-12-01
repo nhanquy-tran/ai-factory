@@ -4,6 +4,32 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { envLines, globToRegex, loadConfig, roleFiles } from "./config.mjs";
 
+describe("local models, traceability and the android privacy gate", () => {
+  it("are off by default and exported for the scripts", () => {
+    const { config, problems } = loadConfig({});
+    expect(problems).toEqual([]);
+    const env = Object.fromEntries(envLines(config).map((l) => l.split(/=(.*)/s).slice(0, 2)));
+    expect(env).toMatchObject({ FC_TRACE_ID: "", FC_ANDROID_NETWORK_MODULES: "", FC_ANDROID_NO_LOGGING: "off" });
+    const on = loadConfig({ traceability: { id: "[A-Z]+-\\d{2,}" }, android: { network_modules: ["data/ai-summary"], no_logging: true }, models: { local: { developer: "sonnet" } } });
+    expect(on.problems).toEqual([]);
+    expect(Object.fromEntries(envLines(on.config).map((l) => l.split(/=(.*)/s).slice(0, 2)))).toMatchObject({
+      FC_TRACE_ID: "[A-Z]+-\\d{2,}",
+      FC_ANDROID_NETWORK_MODULES: "data/ai-summary",
+      FC_ANDROID_NO_LOGGING: "on",
+    });
+  });
+
+  it("rejects bad values", () => {
+    const { problems } = loadConfig({ traceability: { id: "([" }, android: { network_modules: "x", no_logging: "yes" }, models: { local: { developer: "son net" } } });
+    expect(problems).toEqual([
+      "models.local must map roles to Claude Code model names, e.g. { developer: sonnet }",
+      "traceability.id is not a valid regular expression",
+      "android.network_modules must be a list of module paths, e.g. [data/ai-summary]",
+      "android.no_logging must be true or false",
+    ]);
+  });
+});
+
 describe("loadConfig", () => {
   it("fills defaults and keeps app values", () => {
     const { config, problems } = loadConfig({ name: "Waypoint", packs: ["nextjs-supabase"], scheduler: { web_lanes: 1 } });

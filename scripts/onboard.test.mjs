@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { loadConfig } from "./config.mjs";
-import { BASE_CALLERS, CORE, LIGHT_ROLES, agentStub, configYaml, detect, init, patchCi, withRef } from "./onboard.mjs";
+import { BASE_CALLERS, CORE, LIGHT_ROLES, agentStub, configYaml, detect, init, patchCi, withRef, writeAgents } from "./onboard.mjs";
 
 const FIXTURE = join(CORE, "test/fixtures/new-app");
 let root;
@@ -198,7 +198,25 @@ describe("Gradle (Android) app", () => {
   });
 });
 
+describe("writeAgents", () => {
+  it("gives each factory role its models.local model and leaves the app's own agents alone", () => {
+    init(root, { install: false });
+    writeFileSync(join(root, ".claude/agents/test-writer.md"), "my own test writer\n");
+    writeFileSync(join(root, ".factory/config.yml"), read(".factory/config.yml").replace("  review:", "  local: { developer: sonnet, debugger: sonnet, test-writer: haiku }\n  review:"));
+    expect(writeAgents(root)).toEqual([".claude/agents/debugger.md", ".claude/agents/developer.md"]);
+    expect(read(".claude/agents/developer.md")).toMatch(/^model: sonnet$/m);
+    expect(read(".claude/agents/test-writer.md")).toBe("my own test writer\n");
+    expect(read(".claude/agents/architect.md")).not.toMatch(/^model:/m);
+    expect(writeAgents(root)).toEqual([]);
+  });
+});
+
 describe("agentStub", () => {
+  it("adds a model line only when one is given", () => {
+    expect(agentStub("developer", [], "sonnet")).toMatch(/^description: .*\nmodel: sonnet\n---$/m);
+    expect(agentStub("developer", [])).not.toMatch(/model:/);
+  });
+
   it("names the core role, each pack and the overlay in order", () => {
     expect(agentStub("developer", ["a", "b"])).toContain(
       "`.factory/core/agents/developer.md`, then `.factory/core/packs/a/rules/developer.md` if it exists, then `.factory/core/packs/b/rules/developer.md` if it exists, then `.factory/overlay/developer.md` if it exists.",
