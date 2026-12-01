@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // App values the workflows export from .factory/config.yml (see config.mjs), with the defaults used
 // when a script runs outside a workflow (tests, the desktop gate).
 export const envList = (name, fallback = []) => {
@@ -17,3 +18,6 @@ export const testPattern = () => new RegExp(process.env.FC_TEST_PATTERN || "\\.(
 // Test files named in prose (tasks.md, a scenario's `File:` line): every path-like word the pattern matches.
 export const namedTestFiles = (text, re = testPattern()) =>
   [...text.matchAll(/[\w./-]+/g)].map((m) => m[0].replace(/\.+$/, "")).filter((t) => re.test(t));
+
+// Spec and test text with LF line endings: on a Windows checkout (CRLF) a regex `.` stops at `\r`.
+export const readText = (path) => readFileSync(path, "utf8").replace(/\r\n?/g, "\n");

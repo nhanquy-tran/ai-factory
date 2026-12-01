@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { envList, escapeRe, migrationsPath, webRoot } from "./app-env.mjs";
+import { envList, escapeRe, migrationsPath, readText, webRoot } from "./app-env.mjs";
 import { specProblems } from "./config.mjs";
 
 const key = (name) => name.trim().toLowerCase();
@@ -38,7 +38,7 @@ export function parseDelta(md) {
 function mainRequirements(root, capability) {
   const file = join(root, "openspec", "specs", capability, "spec.md");
   if (!existsSync(file)) return null;
-  const names = [...readFileSync(file, "utf8").matchAll(/^###\s+Requirement:\s*(.+)$/gm)].map((m) => key(m[1]));
+  const names = [...readText(file).matchAll(/^###\s+Requirement:\s*(.+)$/gm)].map((m) => key(m[1]));
   return new Set(names);
 }
 
@@ -47,7 +47,7 @@ function changedRequirements(root, change) {
   for (const cap of dirs(join(root, "openspec", "changes", change, "specs"))) {
     const file = join(root, "openspec", "changes", change, "specs", cap, "spec.md");
     if (!existsSync(file)) continue;
-    const { sections } = parseDelta(readFileSync(file, "utf8"));
+    const { sections } = parseDelta(readText(file));
     for (const name of [...sections.MODIFIED, ...sections.REMOVED]) out.push({ cap, name });
   }
   return out;
@@ -139,7 +139,7 @@ export function lintChange({ root = ".", change, light = false, risky = false, r
   const problems = [];
   const warnings = [];
   const dir = join(root, "openspec", "changes", change);
-  const read = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : "");
+  const read = (f) => (existsSync(join(dir, f)) ? readText(join(dir, f)) : "");
   const proposal = read("proposal.md");
   const design = read("design.md");
   const plan = proposal + "\n" + design + "\n" + read("tasks.md");
@@ -160,7 +160,7 @@ export function lintChange({ root = ".", change, light = false, risky = false, r
   let scenarios = 0;
 
   for (const cap of capabilities) {
-    const delta = parseDelta(readFileSync(join(dir, "specs", cap, "spec.md"), "utf8"));
+    const delta = parseDelta(readText(join(dir, "specs", cap, "spec.md")));
     scenarios += delta.scenarios;
     for (const { name, text } of delta.texts) {
       if (text.length > MAX_REQUIREMENT_TEXT) problems.push(`${cap}: "${name}" text is ${text.length} characters; keep it at ${MAX_REQUIREMENT_TEXT} or less (move detail into scenarios or split it)`);

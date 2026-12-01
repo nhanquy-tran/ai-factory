@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { testPattern } from "./app-env.mjs";
+import { readText, testPattern } from "./app-env.mjs";
 
 export function requirementIds(specText, idPattern) {
   const re = new RegExp(`^###\\s+Requirement:\\s+(${idPattern})\\b`, "gm");
@@ -23,10 +23,10 @@ export function traceCheck(root = ".", idPattern = process.env.FC_TRACE_ID || ""
   if (!idPattern) return [];
   const specsDir = join(root, "openspec/specs");
   const specs = existsSync(specsDir)
-    ? readdirSync(specsDir).filter((c) => existsSync(join(specsDir, c, "spec.md"))).map((c) => ({ file: `openspec/specs/${c}/spec.md`, text: readFileSync(join(specsDir, c, "spec.md"), "utf8") }))
+    ? readdirSync(specsDir).filter((c) => existsSync(join(specsDir, c, "spec.md"))).map((c) => ({ file: `openspec/specs/${c}/spec.md`, text: readText(join(specsDir, c, "spec.md")) }))
     : [];
   const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n").filter((f) => f && pattern.test(f));
-  const tests = files.map((f) => readFileSync(join(root, f), "utf8"));
+  const tests = files.map((f) => readText(join(root, f)));
   return untraced({ specs, tests, idPattern }).map(({ id, file }) => `${file}: requirement ${id} has no test that names it`);
 }
 
