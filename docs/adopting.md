@@ -105,3 +105,27 @@ The spec eval (`scripts/spec-lint.mjs`) starts from rules calibrated on Next.js 
 An empty pattern turns its rule off; empty `*_lines` require the heading only. `config.mjs env` checks the values (numbers, valid regexes) and exports the app's `spec:` as `FC_SPEC_RULES`.
 
 `risk.new_capability_is_risky: false` suits a greenfield app where almost every change adds a capability: those changes no longer need `## Data model`, `## Contracts`, `## Failure modes`, `## Alternatives` and `## ADR impact` for that reason alone. Sensitive capabilities, migrations, three or more capabilities, a new dependency, a new ADR and owner labels still make a change risky.
+
+## Local builds on the desktop
+
+When the factory cannot build an app in Actions (no API credit, or a build model too slow for the stack), Claude Code on the desktop builds it, held to the same gates. The procedure is the `factory-local-build` skill (`init` copies it to `.claude/skills/`):
+
+1. A test-writer sub-agent writes the tests in a worktree; they are committed alone as `test: scenarios for <change> (#<issue>)`.
+2. A separate developer sub-agent implements, archives the change and commits.
+3. `npx -y github:nhanquy-tran/ai-factory#v1 gates` runs the build's gates on the branch:
+   - a `test:` commit exists;
+   - test files unchanged since that commit, and protected paths untouched;
+   - the tests fail on the tests commit alone (red, in a temporary worktree; `--no-red` skips it);
+   - every scenario has a test with its title;
+   - check, pack gates (and the trace check) and build pass;
+   - the tests pass now (green).
+4. `gates --post <pr> --metrics test-writer=<tokens>/<ms>,developer=<tokens>/<ms>` comments the evidence on the PR, adds `factory-metrics` lines (provider `claude-local`, so the control pane counts local builds), and dispatches the AI review (`models.review`; DeepSeek keeps a second model family checking Claude's code).
+
+Related settings:
+
+| Setting | Effect |
+|---|---|
+| `models.local: { developer: sonnet, test-writer: sonnet, debugger: sonnet }` | `ai-factory agents` writes a `model:` line into each factory agent pointer in `.claude/agents/`, so builders use a faster model and the lead keeps the strongest one |
+| `traceability: { id: "[A-Z]+-\d{2,}" }` | every requirement ID in `openspec/specs` (`### Requirement: BODY-01 ...`) must appear in a test (run with the pack gates) |
+| `android: { network_modules: [], no_logging: true }` | the `android-compose` privacy gate: modules allowed network code; no logging in `src/main` |
+| `CLAUDE_CODE_OAUTH_TOKEN` secret | every agent step with a Claude model runs on a Claude Code subscription token (`claude setup-token`) instead of `CLAUDE_API_KEY`; usage counts against the subscription's limits, shared with the desktop. Check your plan's terms before turning it on. |
