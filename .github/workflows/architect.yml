@@ -107,16 +107,18 @@ jobs:
           claude_args: |
             --model ${{ env.MODEL }}
             --permission-mode default
-            --allowedTools "Read,Glob,Grep,Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(ls:*),Bash(find:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Write(.factory/tmp/architect-verdict.md)"
+            --allowedTools "Read,Glob,Grep,Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(ls:*),Bash(find:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Write(.factory/tmp/architect-verdict.md),Write(./.factory/tmp/architect-verdict.md),Write(**/.factory/tmp/architect-verdict.md)"
 
-      # The agent writes its comment to a file and this step posts it, so a tool permission cannot lose the
-      # verdict (PulsePath #127). No verdict fails the job and leaves the label as it was.
+      # This step posts the comment, so no tool permission can lose the verdict: from the verdict file when the
+      # agent could write it, else from its final reply in the execution file (PulsePath #127, #177). No verdict
+      # fails the job and leaves the label as it was.
       - name: Architect verdict
         if: always() && steps.architect.outcome != 'skipped'
+        env:
+          EXEC_FILE: ${{ steps.architect.outputs.execution_file }}
         run: |
           F=.factory/tmp/architect-verdict.md
-          V=""
-          if [ -s "$F" ]; then V=$(grep -o '"verdict":"[a-z-]*"' "$F" | tail -1 | cut -d'"' -f4 || true); fi
+          V=$(node .factory/core/scripts/architect-verdict.mjs "$F" "$EXEC_FILE" || true)
           if [ -n "$V" ]; then
             gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$F"
           else
