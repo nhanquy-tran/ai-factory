@@ -42,6 +42,8 @@ export const DEFAULTS = {
     // Claude Code model per role for desktop agents (`ai-factory agents`), e.g. { developer: sonnet, spec-writer: opus }.
     local: {},
   },
+  // Local builds on the desktop: at most max_builds heavy builds at once across worktrees (`ai-factory slot`).
+  local: { max_builds: 2 },
   // Requirement IDs (e.g. "[A-Z]+-\\d{2,}") that every test must trace to; empty = off. Checked by the pack gates.
   traceability: { id: "" },
   // android-compose pack privacy gate: modules allowed to hold network code, and whether src/main may log.
@@ -156,12 +158,14 @@ export function loadConfig(raw) {
     problems.push("android.network_modules must be a list of module paths, e.g. [data/ai-summary]");
   }
   if (typeof config.android.no_logging !== "boolean") problems.push("android.no_logging must be true or false");
+  if (!(Number.isInteger(config.local?.max_builds) && config.local.max_builds >= 0)) problems.push("local.max_builds must be a whole number (0 turns the limit off)");
   // scope: risk-based check and build for local gates (scripts/gates-scope.mjs; pack defaults in packs/<pack>/scope.json).
   if (raw.scope !== undefined) {
     const s = raw.scope;
     if (!isObject(s)) problems.push("scope must be a mapping, e.g. { enabled: true }");
     else {
       if (s.enabled !== undefined && typeof s.enabled !== "boolean") problems.push("scope.enabled must be true or false");
+      if (s.full_on_risk !== undefined && typeof s.full_on_risk !== "boolean") problems.push("scope.full_on_risk must be true or false");
       if (s.max_modules !== undefined && !(Number.isInteger(s.max_modules) && s.max_modules >= 0)) problems.push("scope.max_modules must be a whole number");
       if (s.full_paths !== undefined) {
         try { new RegExp(s.full_paths); } catch { problems.push("scope.full_paths is not a valid regular expression"); }

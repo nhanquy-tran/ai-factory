@@ -109,6 +109,17 @@ describe("envLines", () => {
   });
 });
 
+describe("local builds", () => {
+  it("allows two heavy builds at once by default and rejects a bad limit or full_on_risk", () => {
+    expect(loadConfig({}).config.local).toEqual({ max_builds: 2 });
+    expect(loadConfig({ local: { max_builds: 0 } }).problems).toEqual([]);
+    expect(loadConfig({ local: { max_builds: "two" }, scope: { full_on_risk: "no" } }).problems).toEqual([
+      "local.max_builds must be a whole number (0 turns the limit off)",
+      "scope.full_on_risk must be true or false",
+    ]);
+  });
+});
+
 describe("tests and tools", () => {
   const envOf = (raw) => Object.fromEntries(envLines(loadConfig(raw).config, "app").map((l) => l.split(/=(.*)/s).slice(0, 2)));
 

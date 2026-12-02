@@ -10,7 +10,9 @@ const put = (p, t = "") => {
   mkdirSync(dirname(join(root, p)), { recursive: true });
   writeFileSync(join(root, p), t);
 };
-const ANDROID = () => ({ ...scopeSettings(["android-compose"]), enabled: true });
+const ANDROID = () => scopeSettings(["android-compose"]);
+// The settings an app had before scope was on by default: shared app/core, risk runs in full, one module.
+const STRICT = () => ({ ...ANDROID(), full_paths: `^(app|core)/|${ANDROID().full_paths}`, max_modules: 1, full_on_risk: true });
 const NORMAL = { risky: false, reasons: [] };
 
 beforeEach(() => {
@@ -36,15 +38,24 @@ describe("decideScope with the android-compose defaults", () => {
     expect(decide(["feature/today/src/main/kotlin/Today.kt", "feature/today/src/test/kotlin/TodayTest.kt", "openspec/changes/archive/x/proposal.md", "docs/feature-map.md"])).toEqual({ scoped: true, modules: [":feature:today"], reason: "risk normal" });
   });
 
-  it("runs in full for risk-high, shared paths, build files, several modules, or with scope off", () => {
-    expect(decide(["feature/today/src/main/kotlin/Today.kt"], { risky: true, reasons: ["database migration"] }).reason).toBe("risk high (database migration)");
-    expect(decide(["app/src/main/kotlin/Shell.kt"]).reason).toBe("touches app/src/main/kotlin/Shell.kt");
-    expect(decide(["core/ui/src/main/kotlin/Card.kt"]).reason).toBe("touches core/ui/src/main/kotlin/Card.kt");
+  it("is on by default and scopes risk-high changes and app or core modules too (CI runs the full suite)", () => {
+    const risky = { risky: true, reasons: ["new capability today"] };
+    expect(decide(["feature/today/src/main/kotlin/Today.kt"], risky)).toEqual({ scoped: true, modules: [":feature:today"], reason: "risk high, scoped by the pack" });
+    expect(decide(["app/src/main/kotlin/Shell.kt", "core/ui/src/main/kotlin/Card.kt", "feature/today/src/main/A.kt"]).modules).toEqual([":app", ":core:ui", ":feature:today"]);
+  });
+
+  it("runs in full for build files, more modules than max_modules, root files, or with scope off", () => {
     expect(decide(["feature/today/build.gradle.kts"]).reason).toBe("touches feature/today/build.gradle.kts");
     expect(decide(["gradle/libs.versions.toml"]).reason).toBe("touches gradle/libs.versions.toml");
-    expect(decide(["feature/today/src/main/A.kt", "feature/body/src/main/B.kt"]).reason).toBe("changes 2 modules (:feature:today, :feature:body)");
+    expect(decide(["app/src/A.kt", "core/ui/src/B.kt", "feature/today/src/C.kt", "feature/body/src/D.kt"]).reason).toMatch(/^changes 4 modules/);
     expect(decide(["README.md"]).reason).toBe("changes README.md outside a module");
-    expect(decide(["feature/today/src/main/A.kt"], NORMAL, scopeSettings(["android-compose"])).reason).toBe("scope off");
+    expect(decide(["feature/today/src/main/A.kt"], NORMAL, { ...ANDROID(), enabled: false }).reason).toBe("scope off");
+  });
+
+  it("keeps the strict behaviour for an app that asks for it", () => {
+    expect(decide(["feature/today/src/main/kotlin/Today.kt"], { risky: true, reasons: ["database migration"] }, STRICT()).reason).toBe("risk high (database migration)");
+    expect(decide(["app/src/main/kotlin/Shell.kt"], NORMAL, STRICT()).reason).toBe("touches app/src/main/kotlin/Shell.kt");
+    expect(decide(["feature/today/src/main/A.kt", "feature/body/src/main/B.kt"], NORMAL, STRICT()).reason).toBe("changes 2 modules (:feature:today, :feature:body)");
   });
 
   it("scopes a specs-only change to no module", () => {
@@ -60,6 +71,6 @@ describe("expandScope and scopeSettings", () => {
 
   it("lets the app override the pack's defaults key by key", () => {
     const s = scopeSettings(["android-compose"], { enabled: true, check: "./gradlew {modules:testDebugUnitTest} traceCheck featureMapCheck" });
-    expect(s).toMatchObject({ enabled: true, max_modules: 1, build: "./gradlew {modules:assembleDebug}", check: "./gradlew {modules:testDebugUnitTest} traceCheck featureMapCheck" });
+    expect(s).toMatchObject({ enabled: true, max_modules: 3, full_on_risk: false, build: "./gradlew {modules:assembleDebug}", check: "./gradlew {modules:testDebugUnitTest} traceCheck featureMapCheck" });
   });
 });

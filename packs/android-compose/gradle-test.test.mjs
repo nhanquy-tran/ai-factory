@@ -11,7 +11,7 @@ const put = (path, text) => {
   mkdirSync(dirname(full), { recursive: true });
   writeFileSync(full, text);
 };
-const run = (...args) => spawnSync("bash", [script, ...args], { cwd: root, encoding: "utf8", env: { ...process.env, FC_GRADLE_TEST_TASK: "" } });
+const run = (...args) => spawnSync("bash", [script, ...args], { cwd: root, encoding: "utf8", env: { ...process.env, FC_GRADLE_TEST_TASK: "", CI: "1" } });
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "gradle-test-"));

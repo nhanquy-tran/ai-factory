@@ -1,7 +1,8 @@
 {
-  "enabled": false,
-  "full_paths": "^(app|core)/|(^|/)build\\.gradle(\\.kts)?$|^settings\\.gradle(\\.kts)?$|^gradle/|^gradle\\.properties$|(^|/)schemas/|(^|/)migrations?/",
-  "max_modules": 1,
+  "enabled": true,
+  "full_paths": "(^|/)build\\.gradle(\\.kts)?$|^settings\\.gradle(\\.kts)?$|^gradle/|^gradle\\.properties$|(^|/)schemas/|(^|/)migrations?/",
+  "max_modules": 3,
+  "full_on_risk": false,
   "check": "./gradlew {modules:testDebugUnitTest} {modules:lintDebug}",
   "build": "./gradlew {modules:assembleDebug}"
 }

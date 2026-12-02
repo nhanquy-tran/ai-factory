@@ -50,4 +50,4 @@ A greenfield app adds a capability in nearly every change; set `risk.new_capabil
 
 ## Faster local gates
 
-`scope.json` holds the defaults for `scope:`: a normal-risk change in one module (not `app/`, `core/`, build files, `gradle/`, schemas or migrations) runs `./gradlew <module>:testDebugUnitTest <module>:lintDebug` and `<module>:assembleDebug`; CI runs the full suite. New apps get `commands.check: ./gradlew testDebugUnitTest lintDebug`: `./gradlew check` runs the unit tests twice (debug and release).
+`scope.json` holds the defaults for `scope:`, on by default: a change in at most 3 modules that touches no build file, `gradle/`, schema or migration runs `./gradlew <module>:testDebugUnitTest <module>:lintDebug` and `<module>:assembleDebug` for those modules only, risk-high or not (`full_on_risk: false`); CI runs the full suite on every PR. Set `scope: { enabled: false }` for full local runs, or `full_on_risk: true` and a lower `max_modules` to be stricter. New apps get `commands.check: ./gradlew testDebugUnitTest lintDebug`: `./gradlew check` runs the unit tests twice (debug and release).

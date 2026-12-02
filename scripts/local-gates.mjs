@@ -43,11 +43,23 @@ export function shellIn(root, env) {
   };
 }
 
-// The newest `test: ...` commit on the branch is where the test writer handed over to the developer.
+// The newest `test: ...` commit on the branch.
 export function findTestsCommit(git, mergeBase) {
-  const log = git("log", "--format=%H %s", `${mergeBase}..HEAD`);
-  const hit = log.split("\n").filter(Boolean).find((l) => TEST_COMMIT.test(l.slice(41)));
-  return hit?.slice(0, 40);
+  return findTestCommits(git, mergeBase).at(-1);
+}
+
+// Every `test: ...` commit after `since`, oldest first. The first is where the test writer handed over to the
+// developer; a later one is a fix round's extra tests, committed before its fix (PulsePath #129).
+export function findTestCommits(git, since) {
+  return git("log", "--reverse", "--format=%H %s", `${since}..HEAD`)
+    .split("\n")
+    .filter((l) => l && TEST_COMMIT.test(l.slice(41)))
+    .map((l) => l.slice(0, 40));
+}
+
+// The test files each test commit added or changed.
+export function testFilesOf(git, sha, pattern) {
+  return git("diff", "--name-only", "--diff-filter=AM", `${sha}~1`, sha).split("\n").filter((f) => f && pattern.test(f));
 }
 
 // The open change, or the archived one (`archive/<date>-<name>`) a local builder made before its PR.
@@ -66,12 +78,12 @@ export function resolveChange(root, git, mergeBase, name) {
   return [...new Set(added)][0];
 }
 
-// Tests may be weakened only by editing them after the tests commit; protected paths are checked over
-// the whole branch, so the test writer is held to them too.
-export function guard({ git, testsSha, mergeBase, testFiles, config }) {
+// Tests may be weakened only by editing them after the last test commit that touched them; protected paths
+// are checked over the whole branch, so the test writer is held to them too.
+export function guard({ git, testsSha, mergeBase, testFiles, config, shaOf = () => testsSha }) {
   const changed = testFiles.filter((f) => {
     try {
-      git("diff", "--quiet", testsSha, "HEAD", "--", f);
+      git("diff", "--quiet", shaOf(f), "HEAD", "--", f);
       return false;
     } catch {
       return true;
@@ -79,7 +91,7 @@ export function guard({ git, testsSha, mergeBase, testFiles, config }) {
   });
   const prot = protectedChanges(git("diff", "--name-status", mergeBase, "HEAD"), config.paths.protected, config.paths.migrations);
   if (!changed.length && !prot.length) return { ok: true, text: "pass" };
-  return { ok: false, text: `fail (${changed.length ? `tests changed after ${testsSha.slice(0, 7)}: ${changed.join(" ")}` : ""}${changed.length && prot.length ? "; " : ""}${prot.length ? `protected: ${prot.join(" ")}` : ""})` };
+  return { ok: false, text: `fail (${changed.length ? `tests changed after ${shaOf(changed[0]).slice(0, 7)}: ${changed.join(" ")}` : ""}${changed.length && prot.length ? "; " : ""}${prot.length ? `protected: ${prot.join(" ")}` : ""})` };
 }
 
 // Ignored files the red worktree needs to run tests like the main checkout does: installed node_modules
@@ -162,6 +174,11 @@ export function parseMetrics(text = "") {
   });
 }
 
+const testCommitsText = (r) => {
+  const all = r.testCommits?.length ? r.testCommits : [r.testsSha];
+  return all.length > 1 ? `commits ${all.map((c) => c.slice(0, 7)).join(", ")} (the later ones from fix rounds)` : `commit ${all[0].slice(0, 7)}`;
+};
+
 // Same table as a factory PR, so the reviewer and the gate read local and factory builds alike.
 export function evidence(r, metrics = []) {
   const row = (name, v) => `| ${name} | ${v ?? "not run"} |`;
@@ -170,7 +187,7 @@ export function evidence(r, metrics = []) {
     "",
     "| Gate | Result |",
     "|---|---|",
-    row("Tests written first by a separate agent", r.testsSha ? `commit ${r.testsSha.slice(0, 7)}` : "fail (no `test:` commit on the branch)"),
+    row("Tests written first by a separate agent", r.testsSha ? testCommitsText(r) : "fail (no `test:` commit on the branch)"),
     row("Tests not weakened, protected files untouched", r.guard),
     row("Eval: tests fail before implementation", r.red),
     row("Eval: every scenario has a test with its title", r.coverage),
@@ -231,6 +248,16 @@ export function runGates(root, opts = {}, deps = {}) {
     // A cached run without red is not reused when red is asked for.
     if (hit && (opts.red === false || hit.r.red)) return { ...hit.r, reused: hit.at };
   }
+  const release = opts.acquireSlot?.() ?? (() => {});
+  try {
+    return runFresh(root, opts, deps, { git, raw, config, head, key });
+  } finally {
+    release();
+  }
+}
+
+function runFresh(root, opts, deps, { git, raw, config, head, key }) {
+  // FACTORY_SLOT (set while the gates hold a build slot) keeps gradle-test.sh from waiting for a second one.
   const env = { ...process.env, ...Object.fromEntries(envLines(config, "").map((l) => l.split(/=(.*)/s).slice(0, 2))), MODE: config.mode };
   const shell = deps.shell ?? shellIn;
   const sh = shell(root, env);
@@ -242,17 +269,36 @@ export function runGates(root, opts = {}, deps = {}) {
   const base = opts.base ?? "main";
   const mergeBase = git("merge-base", base, "HEAD");
   const r = { mergeBase };
-  r.testsSha = opts.tests ? git("rev-parse", opts.tests) : findTestsCommit(git, mergeBase);
+  if (opts.tests) {
+    const first = git("rev-parse", opts.tests);
+    r.testCommits = [first, ...findTestCommits(git, first)];
+  } else r.testCommits = findTestCommits(git, mergeBase);
+  r.testsSha = r.testCommits[0];
   r.change = resolveChange(root, git, mergeBase, opts.change);
   if (!r.testsSha) return r;
 
+  // All test commits count: the first one's files and any a fix round added later. Each file is guarded from
+  // the last test commit that touched it, and each commit's files must fail on that commit (red).
   const pattern = new RegExp(config.tests.pattern);
-  r.testFiles = git("diff", "--name-only", "--diff-filter=AM", `${r.testsSha}~1`, r.testsSha).split("\n").filter((f) => f && pattern.test(f));
-  r.guard = guard({ git, testsSha: r.testsSha, mergeBase, testFiles: r.testFiles, config }).text;
+  const perCommit = r.testCommits.map((sha) => ({ sha, files: testFilesOf(git, sha, pattern) }));
+  const lastSha = new Map();
+  for (const { sha, files } of perCommit) for (const f of files) lastSha.set(f, sha);
+  r.testFiles = [...lastSha.keys()];
+  r.guard = guard({ git, testsSha: r.testsSha, mergeBase, testFiles: r.testFiles, config, shaOf: (f) => lastSha.get(f) }).text;
 
   if (!r.testFiles.length) r.red = r.green = "fail (the tests commit has no test files)";
   else {
-    if (opts.red !== false) r.red = (deps.red ?? redCheck)({ root, git, testsSha: r.testsSha, testFiles: r.testFiles, config, env, shell }).text;
+    if (opts.red !== false) {
+      const runs = perCommit.filter((c) => c.files.length);
+      for (const c of runs) {
+        const res = (deps.red ?? redCheck)({ root, git, testsSha: c.sha, testFiles: c.files, config, env, shell });
+        if (!res.ok) {
+          r.red = runs.length > 1 ? res.text.replace(/\)$/, `, test commit ${c.sha.slice(0, 7)})`) : res.text;
+          break;
+        }
+      }
+      r.red ??= runs.length > 1 ? `pass (tests fail before implementation, ${runs.length} test commits)` : "pass (tests fail before implementation)";
+    }
     const green = sh(`${config.tests.run} ${r.testFiles.join(" ")}`);
     r.green = green.ok ? "pass" : "fail (see the gate output)";
     if (!green.ok) r.tail = green.out.split("\n").slice(-40).join("\n");

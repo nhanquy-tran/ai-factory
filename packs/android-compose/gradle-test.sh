@@ -6,6 +6,11 @@
 # Only src/test/ (JVM) JUnit tests run (files with @Test); src/androidTest/ needs a device and is never run here.
 set -euo pipefail
 
+# On the desktop, wait for a build slot (local.max_builds) unless the caller holds one; CI runs one build per job.
+if [ -z "${CI:-}" ] && [ -z "${FACTORY_SLOT:-}" ] && [ -f "$(dirname "$0")/../../bin/ai-factory.mjs" ]; then
+  exec node "$(dirname "$0")/../../bin/ai-factory.mjs" slot -- bash "$0" "$@"
+fi
+
 files=()
 for arg in "$@"; do
   arg="${arg#./}"

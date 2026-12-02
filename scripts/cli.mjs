@@ -7,6 +7,8 @@ import { doctor, failed, setupRepo } from "./doctor.mjs";
 import { collect, postUsage, prForChange, sessionDirs } from "./claude-usage.mjs";
 import { evidence, passed, runGates } from "./local-gates.mjs";
 import { CORE, FEATURE_CALLERS, REPO, init, writeAgents } from "./onboard.mjs";
+import { acquire, runInSlot } from "./slot.mjs";
+import { readConfig } from "./doctor.mjs";
 
 const BUF = 64 * 1024 * 1024;
 const ghRun = (args, input) =>
@@ -46,6 +48,8 @@ const HELP = `AI factory (${REPO})
   agents      rewrite .claude/agents pointers from .factory/config.yml (models.local)
   eval        the spec gate or coverage eval with the app's settings   spec <change> | coverage <change> <tests...>
   start       mark an issue as being built locally (board column in-progress)   <issue>
+  slot        run a heavy command when a build slot is free (at most local.max_builds at once, all worktrees)
+                [--max N] -- <command...>     e.g. slot -- ./gradlew :feature:today:testDebugUnitTest
   usage       Claude Code work on this repo at public API prices, from the laptop's transcripts
                 --post (comments factory-metrics for the control pane)  --issue <n> (for project-level work)
 
@@ -76,9 +80,27 @@ function originRepo(root) {
 const ICON = { ok: "  ok  ", warn: " warn ", fail: " FAIL " };
 const print = (results) => results.forEach((r) => console.log(`${ICON[r.level]} ${r.msg}`));
 
+// local.max_builds from the app's config; 2 when there is none.
+function maxBuilds(root, opts) {
+  if (opts.max !== undefined) return Number(opts.max);
+  try {
+    return readConfig(root).config?.local?.max_builds ?? 2;
+  } catch {
+    return 2;
+  }
+}
+
+const shellQuote = (a) => (/^[\w./:=@%+,-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`);
+
 export function main(argv, root = process.cwd()) {
-  const opts = parseArgs(argv);
+  const dash = argv.indexOf("--");
+  const rest = dash >= 0 ? argv.slice(dash + 1) : [];
+  const opts = parseArgs(dash >= 0 ? argv.slice(0, dash) : argv);
   const cmd = opts._[0];
+  if (cmd === "slot") {
+    if (!rest.length) throw new Error("usage: ai-factory slot [--max N] -- <command...>");
+    return runInSlot(root, maxBuilds(root, opts), rest.map(shellQuote).join(" "));
+  }
   if (cmd === "init") {
     const features = (opts.feature ?? "").split(",").filter(Boolean);
     const unknown = features.filter((f) => !FEATURE_CALLERS[f]);
@@ -103,7 +125,8 @@ export function main(argv, root = process.cwd()) {
   }
   if (cmd === "gates") {
     if (opts.post === true) throw new Error("gates --post needs the PR number: gates --post <pr>");
-    const r = runGates(root, { base: opts.base, tests: opts.tests, change: opts.change, red: !opts["no-red"], rerun: Boolean(opts.rerun) });
+    // The gates hold one build slot while they run red, green, check and build (not for a reused result).
+    const r = runGates(root, { base: opts.base, tests: opts.tests, change: opts.change, red: !opts["no-red"], rerun: Boolean(opts.rerun), acquireSlot: () => acquire(root, maxBuilds(root, opts), { label: "gates" }) });
     r.number = opts.post ? Number(opts.post) : undefined;
     // --metrics is no longer used: the agents' steps come from Claude Code's transcripts (below).
     if (opts.metrics) console.log("Note: --metrics is ignored; the laptop steps are posted from Claude Code's transcripts.");

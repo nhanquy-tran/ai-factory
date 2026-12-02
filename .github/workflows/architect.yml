@@ -75,6 +75,8 @@ jobs:
           HAS_CLAUDE: ${{ (secrets.CLAUDE_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '') && vars.FACTORY_REVIEW_PROVIDER != 'deepseek' }}
           VAR_MODEL: ${{ vars.FACTORY_REVIEW_MODEL }}
         run: |
+          mkdir -p .factory/tmp && rm -f .factory/tmp/architect-verdict.md
+          echo "STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           if [ "$HAS_CLAUDE" = "true" ] && [ "$FC_REVIEW_PROVIDER" != "deepseek" ]; then
             { echo "PROVIDER=anthropic"; echo "MODEL=${VAR_MODEL:-$FC_REVIEW_MODEL}"; } >> "$GITHUB_ENV"
           else
@@ -101,21 +103,35 @@ jobs:
             Follow these files exactly, in this order: ${{ steps.risk.outputs.files }}.
             Repository: ${{ github.repository }}. Spec PR: ${{ env.PR }}. Issue: #${{ steps.risk.outputs.issue }}.
             Risk reasons: ${{ steps.risk.outputs.why }}
+            Verdict file: .factory/tmp/architect-verdict.md
           claude_args: |
             --model ${{ env.MODEL }}
             --permission-mode default
-            --allowedTools "Read,Glob,Grep,Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(ls:*),Bash(find:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+            --allowedTools "Read,Glob,Grep,Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(ls:*),Bash(find:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Write(.factory/tmp/architect-verdict.md)"
 
+      # The agent writes its comment to a file and this step posts it, so a tool permission cannot lose the
+      # verdict (PulsePath #127). No verdict fails the job and leaves the label as it was.
       - name: Architect verdict
         if: always() && steps.architect.outcome != 'skipped'
-        continue-on-error: true
         run: |
-          V=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" --jq '[.[] | select(.body | test("factory-architect"))] | last | .body // ""' | grep -o '"verdict":"[a-z-]*"' | tail -1 | cut -d'"' -f4)
+          F=.factory/tmp/architect-verdict.md
+          V=""
+          if [ -s "$F" ]; then V=$(grep -o '"verdict":"[a-z-]*"' "$F" | tail -1 | cut -d'"' -f4 || true); fi
+          if [ -n "$V" ]; then
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$F"
+          else
+            # An agent on an older prompt may still have posted the comment itself.
+            V=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" --jq "[.[] | select(.body | test(\"factory-architect\")) | select(.created_at >= \"$STARTED\")] | last | .body // \"\"" | grep -o '"verdict":"[a-z-]*"' | tail -1 | cut -d'"' -f4 || true)
+          fi
           gh label create architect-changes-needed --repo "$GITHUB_REPOSITORY" --color D93F0B --description "Architect asked for design changes before the spec is merged" > /dev/null 2>&1 || true
+          echo "Architect verdict: ${V:-none}" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$V" ]; then
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Architecture review: the architect agent left no verdict (timeout, error or a denied tool). Re-run the architect job; labels are unchanged. The spec gate reviews the design itself."
+            echo "::error::The architect left no verdict"
+            exit 1
+          fi
           if [ "$V" = "changes-needed" ]; then gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label architect-changes-needed
           else gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label architect-changes-needed > /dev/null 2>&1 || true; fi
-          if [ -z "$V" ]; then gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Architecture review: the architect agent posted no verdict (timeout or error). The spec gate reviews the design itself."; fi
-          echo "Architect verdict: ${V:-none}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Metrics (architect)
         if: always() && steps.architect.outcome != 'skipped'

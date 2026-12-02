@@ -115,15 +115,17 @@ When the factory cannot build an app in Actions (no API credit, or a build model
 1. A test-writer sub-agent writes the tests in a worktree; they are committed alone as `test: scenarios for <change> (#<issue>)`.
 2. A separate developer sub-agent implements, archives the change and commits.
 3. `npx -y github:nhanquy-tran/ai-factory#v1 gates` runs the build's gates on the branch:
-   - a `test:` commit exists;
-   - test files unchanged since that commit, and protected paths untouched;
-   - the tests fail on the tests commit alone (red, in a temporary worktree; `--no-red` skips it);
+   - a `test:` commit exists; a fix round that adds tests commits them as another `test:` commit before its fix, and every `test:` commit on the branch counts;
+   - each test file unchanged since the last `test:` commit that touched it, and protected paths untouched;
+   - each `test:` commit's tests fail on that commit alone (red, in a temporary worktree; `--no-red` skips it);
    - every scenario has a test with its title;
    - check, pack gates (and the trace check) and build pass;
    - the tests pass now (green).
 4. `gates --post <pr>` comments the evidence on the PR, dispatches the AI review (`models.review`; DeepSeek keeps a second model family checking Claude's code) and moves the issue the PR closes to `in-review`.
 
-**Faster local gates.** `gates` stores its result per commit in the worktree's git directory, so `gates --post` after a passing `gates` posts that evidence instead of running everything again (`--rerun` forces a new run). With `scope: { enabled: true }` a change that is not risk-high, touches no shared path (`scope.full_paths`) and changes at most `scope.max_modules` Gradle modules runs check and build for those modules only (`scope.check` and `scope.build`, where `{modules:task}` expands to each module's task); the evidence says "scoped ... full suite in CI". Anything else runs `commands.check` and `commands.build` in full, and the evidence says why. The android-compose pack sets the defaults (`packs/android-compose/scope.json`); red and green already run only the change's test files.
+**Faster local gates.** `gates` stores its result per commit in the worktree's git directory, so `gates --post` after a passing `gates` posts that evidence instead of running everything again (`--rerun` forces a new run). With `scope: { enabled: true }` a change that touches no shared path (`scope.full_paths`) and changes at most `scope.max_modules` Gradle modules runs check and build for those modules only; a risk-high change runs in full unless `scope.full_on_risk` is false (`scope.check` and `scope.build`, where `{modules:task}` expands to each module's task); the evidence says "scoped ... full suite in CI". Anything else runs `commands.check` and `commands.build` in full, and the evidence says why. The android-compose pack turns scope on by default (`packs/android-compose/scope.json`: up to 3 modules, risk-high included, only build files, `gradle/`, schemas and migrations force a full run); CI runs the full suite on every PR. Red and green already run only the change's test files.
+
+**Build slots.** `ai-factory slot -- <command>` runs a heavy command when one of `local.max_builds` slots (default 2; 0 turns the limit off) is free, counted across every worktree of the repo. The gates hold a slot while they run, the Android test runner (`gradle-test.sh`) takes one by itself outside CI, and the Android pack tells builders to run `./gradlew` through it. Many agents can work at once while only N builds run.
 
 **Seeing local builds on the control pane.** The pane reads labels, Actions runs and `factory-metrics` comments, so a local build shows up only through these:
 
@@ -135,6 +137,7 @@ Related settings:
 
 | Setting | Effect |
 |---|---|
+| `local: { max_builds: 2 }` | at most this many heavy builds at once on the desktop (`ai-factory slot`, the gates, the Android test runner) |
 | `models.local: { developer: sonnet, test-writer: sonnet, debugger: sonnet }` | `ai-factory agents` writes a `model:` line into each factory agent pointer in `.claude/agents/`, so builders use a faster model and the lead keeps the strongest one |
 | `traceability: { id: "[A-Z]+-\d{2,}" }` | every requirement ID in `openspec/specs` (`### Requirement: BODY-01 ...`) must appear in a test (run with the pack gates) |
 | `android: { network_modules: [], no_logging: true }` | the `android-compose` privacy gate: modules allowed network code; no logging in `src/main` |
