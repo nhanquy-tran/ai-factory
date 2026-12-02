@@ -97,11 +97,23 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      # A private app needs the FACTORY_APPS_TOKEN secret (read access to Contents); without it the check is skipped.
+      - name: Can this job read the app?
+        id: read
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_APPS_TOKEN || github.token }}
+          REPO: ${{ matrix.repo }}
+        run: |
+          if gh api "repos/$REPO" --silent > /dev/null 2>&1; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "::warning::$REPO is not readable with this job's token (private?); set the FACTORY_APPS_TOKEN secret to check it. Skipped."; fi
       - uses: actions/checkout@v5
+        if: steps.read.outputs.ok == 'true'
         with:
           repository: ${{ matrix.repo }}
+          token: ${{ secrets.FACTORY_APPS_TOKEN || github.token }}
           path: app
       - name: Doctor (local checks)
+        if: steps.read.outputs.ok == 'true'
         working-directory: app
         run: |
           if [ ! -f .factory/config.yml ]; then

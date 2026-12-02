@@ -110,6 +110,48 @@ describe("runGates on a real branch", { timeout: 120_000 }, () => {
     expect(r.gate).toBe("fail (`node -e process.exit(3)`)");
   });
 
+  // PulsePath #129: a review fix added a test commit, and the gates then saw only the new tests.
+  describe("a fix round that adds tests", () => {
+    const SUB = 'import { sub } from "../sub.mjs";\n// test("subtracts two numbers")\nif (sub(3, 1) !== 2) process.exit(1);\n';
+    const addScenario = () => {
+      put("openspec/changes/add-numbers/specs/math/spec.md", SPEC + "\n#### Scenario: subtracts two numbers\n- **WHEN** 1 is taken from 3\n- **THEN** the result is 2\n");
+      put("src/sub.check.mjs", SUB);
+      put("sub.mjs", "export const sub = () => 0;\n");
+    };
+
+    it("counts every test commit: coverage, red on each commit, guard from the last commit per file", () => {
+      addScenario();
+      commit("test: subtraction (review fix, #1)");
+      put("sub.mjs", "export const sub = (a, b) => a - b;\n");
+      commit("fix: subtract (#1)");
+      const r = runGates(root);
+      expect(r.testCommits).toHaveLength(2);
+      expect(r.testFiles).toEqual(["src/add.check.mjs", "src/sub.check.mjs"]);
+      expect(r).toMatchObject({ guard: "pass", green: "pass", red: "pass (tests fail before implementation, 2 test commits)", coverage: "2/2 scenarios have a test with their title" });
+      expect(evidence(r)).toMatch(/commits [0-9a-f]{7}, [0-9a-f]{7} \(the later ones from fix rounds\)/);
+      expect(passed(r)).toBe(true);
+    });
+
+    it("fails a fix round's tests that were committed after their fix", () => {
+      put("sub.mjs", "export const sub = (a, b) => a - b;\n");
+      commit("fix: subtract first (#1)");
+      addScenario();
+      put("sub.mjs", "export const sub = (a, b) => a - b;\n");
+      commit("test: subtraction afterwards (#1)");
+      const late = git("rev-parse", "--short=7", "HEAD");
+      expect(runGates(root).red).toBe(`fail (tests already pass without the implementation, test commit ${late})`);
+    });
+
+    it("still guards the first commit's files after a later test commit", () => {
+      addScenario();
+      commit("test: subtraction (#1)");
+      put("src/add.check.mjs", "// weakened\n");
+      put("sub.mjs", "export const sub = (a, b) => a - b;\n");
+      commit("fix: both");
+      expect(runGates(root, { red: false }).guard).toMatch(/^fail \(tests changed after [0-9a-f]{7}: src\/add\.check\.mjs\)$/);
+    });
+  });
+
   it("refuses uncommitted work", () => {
     put("add.mjs", "dirty\n");
     expect(() => runGates(root)).toThrow(/uncommitted changes/);
