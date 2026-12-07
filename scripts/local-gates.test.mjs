@@ -152,6 +152,26 @@ describe("runGates on a real branch", { timeout: 120_000 }, () => {
     });
   });
 
+  it("records every fresh run on the branch, so a laptop build's retries reach the PR", () => {
+    put("add.mjs", "export const add = (a, b) => a - b;\n");
+    commit("refactor: a bug");
+    const failing = runGates(root, { red: false });
+    expect(failing.attempts).toEqual({ runs: 1, failed: 1, first_pass_run: null, failed_gates: ["green"], minutes: expect.any(Number) });
+    put("add.mjs", "export const add = (a, b) => a + b;\n");
+    commit("fix: add again");
+    const ok = runGates(root, { red: false });
+    expect(ok.attempts).toMatchObject({ runs: 2, failed: 1, first_pass_run: 2, failed_gates: ["green"] });
+    // A reused result is not a new run.
+    expect(runGates(root, { red: false }).attempts.runs).toBe(2);
+    const text = evidence(ok);
+    expect(text).toMatch(/Gates runs on this branch: 2 \(1 failed, first passing run: 2\)\. Failed gates: green\./);
+    expect(text).toMatch(/<!-- factory-gates \{"runs":2,"failed":1,"first_pass_run":2,"failed_gates":\["green"\]/);
+  });
+
+  it("says a branch passed on its first gates run", () => {
+    expect(evidence(runGates(root, { red: false }))).toMatch(/Gates runs on this branch: 1, passed on the first run\./);
+  });
+
   it("refuses uncommitted work", () => {
     put("add.mjs", "dirty\n");
     expect(() => runGates(root)).toThrow(/uncommitted changes/);

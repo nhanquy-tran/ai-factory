@@ -133,6 +133,20 @@ function parseMetrics(comments) {
   return out;
 }
 
+// `ai-factory gates` runs on a laptop build's PR: { runs, failed, first_pass_run, failed_gates }, newest per PR.
+function parseGatesRuns(comments) {
+  const out = new Map();
+  for (const c of comments) {
+    const trusted = TRUSTED_AUTHORS.includes(c.author_association) || c.user?.login === "github-actions[bot]";
+    const m = trusted && /<!-- factory-gates (\{.*?\}) -->/.exec(c.body || "");
+    if (!m) continue;
+    try {
+      out.set(Number(c.issue_url.split("/").pop()), JSON.parse(m[1]));
+    } catch { /* malformed comment */ }
+  }
+  return out;
+}
+
 // Reviewer comments, newest first per PR. Verdict from the hidden factory-review marker, else from the text.
 function parseReview(c) {
   if (c.user?.login !== "github-actions[bot]" || /factory-metrics/.test(c.body || "") || !/Verdict:|factory-review/.test(c.body || "")) return null;
@@ -225,6 +239,7 @@ async function load() {
     state.pulls = pulls;
     state.runs = runs.filter((r) => P.runIn(r, sets.shown) && r.conclusion !== "skipped");
     state.metrics = parseMetrics(comments);
+    state.gatesRuns = parseGatesRuns(comments);
     state.reviews = parseReviews(comments);
     state.gates = parseGates(comments);
     state.history = history.filter((r) => r.conclusion !== "skipped");
@@ -661,10 +676,12 @@ function deriveIssue(m) {
     specFix: m.stepCount["spec-fix"],
     buildFix: m.stepCount["build-fix"],
     reruns,
+    // Failed `ai-factory gates` runs before the passing one on a laptop build's PR.
+    localGates: (state.gatesRuns?.get((state.linked.get(m.n) || {}).factory?.number) || {}).failed || 0,
     specGateRounds: m.gates.filter((g) => g.phase === "spec" && g.round).length,
     buildGateRounds: m.gates.filter((g) => g.phase === "build" && g.round).length,
   };
-  m.retries = m.retry.spec + m.retry.build + m.retry.specFix + m.retry.buildFix + m.retry.reruns;
+  m.retries = m.retry.spec + m.retry.build + m.retry.specFix + m.retry.buildFix + m.retry.reruns + m.retry.localGates;
 }
 
 function issueButton(m) {
@@ -839,6 +856,7 @@ function issueDetail(n, { keepScroll = false } = {}) {
     r.build && `${r.build} extra build attempt${r.build > 1 ? "s" : ""}`,
     r.buildFix && `${r.buildFix} build fix round${r.buildFix > 1 ? "s" : ""}`,
     r.reruns && `${r.reruns} job re-run${r.reruns > 1 ? "s" : ""}`,
+    r.localGates && `${r.localGates} failed gates run${r.localGates > 1 ? "s" : ""} on the laptop`,
   ].filter(Boolean);
   const gates = [r.specGateRounds && `${r.specGateRounds} spec gate round${r.specGateRounds > 1 ? "s" : ""} with changes`, r.buildGateRounds && `${r.buildGateRounds} build gate round${r.buildGateRounds > 1 ? "s" : ""} with changes`].filter(Boolean);
   $("issue-title").textContent = `#${n} ${issue.title}`;
@@ -1144,6 +1162,7 @@ async function refreshIssue(n) {
   if (repo !== project.repo) return;
   const mine = new Set(targets);
   state.metrics = [...state.metrics.filter((m) => !mine.has(m.target)), ...parseMetrics(comments)];
+  for (const [pr, g] of parseGatesRuns(comments)) (state.gatesRuns ??= new Map()).set(pr, g);
   state.gates = [...state.gates.filter((g) => !mine.has(g.target)), ...parseGates(comments)];
   const reviews = parseReviews(comments);
   for (const t of targets) if (reviews.has(t)) state.reviews.set(t, reviews.get(t));

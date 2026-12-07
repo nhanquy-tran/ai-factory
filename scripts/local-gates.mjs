@@ -197,6 +197,7 @@ export function evidence(r, metrics = []) {
     `Change: \`${r.change ?? "not found"}\` · test files: ${r.testFiles?.length ?? 0} · base: \`${r.mergeBase?.slice(0, 7) ?? "?"}\``,
     ...(r.scope ? [`Check and build: ${r.scope}`] : []),
     ...(r.reused ? [`Reused the gates run of ${r.reused} on this commit (same settings); \`--rerun\` runs them again.`] : []),
+    ...(r.attempts ? [attemptsText(r.attempts), `<!-- factory-gates ${JSON.stringify(r.attempts)} -->`] : []),
   ];
   for (const m of metrics) {
     const json = { ...m, provider: "claude-local", model: m.model ?? "claude-code", cost_usd: 0, cost_source: "subscription", number: r.number ?? 0, workflow: "local build" };
@@ -204,6 +205,56 @@ export function evidence(r, metrics = []) {
   }
   if (r.tail) lines.push("", "<details><summary>Gate output (last lines)</summary>", "", "```", r.tail, "```", "</details>");
   return lines.join("\n");
+}
+
+const attemptsText = (a) =>
+  a.runs <= 1 && !a.failed
+    ? "Gates runs on this branch: 1, passed on the first run."
+    : `Gates runs on this branch: ${a.runs} (${a.failed} failed${a.first_pass_run ? `, first passing run: ${a.first_pass_run}` : ""}). Failed gates: ${a.failed_gates.join(", ") || "none"}.`;
+
+// The gates that did not pass in a result, by name.
+export function failedGates(r) {
+  if (!r.testsSha) return ["tests commit"];
+  const named = { guard: r.guard, red: r.red ?? "pass", coverage: r.coverageOk ? "pass" : "fail", green: r.green, check: r.gate };
+  return Object.entries(named).filter(([, v]) => typeof v !== "string" || !v.startsWith("pass")).map(([k]) => k);
+}
+
+// Every fresh gates run is recorded in the worktree's git directory, passing or not, so a laptop build's retries
+// are visible on the PR and the control pane (local gates otherwise post only the final, passing run).
+function historyFile(git, root) {
+  return resolvePath(root, git("rev-parse", "--git-path", "factory-gates-history.json"));
+}
+
+export function recordRun(git, root, head, r, ms, now = new Date().toISOString()) {
+  const file = historyFile(git, root);
+  let all = [];
+  try {
+    all = JSON.parse(readFileSync(file, "utf8"));
+  } catch {}
+  const failed = failedGates(r);
+  all.push({ head, at: now, ok: failed.length === 0, failed, ms });
+  writeFileSync(file, JSON.stringify(all.slice(-200)));
+}
+
+// The recorded runs on commits of this branch (after the merge base), oldest first.
+export function branchAttempts(git, root, mergeBase) {
+  let all = [];
+  try {
+    all = JSON.parse(readFileSync(historyFile(git, root), "utf8"));
+  } catch {
+    return undefined;
+  }
+  const onBranch = new Set(git("rev-list", `${mergeBase}..HEAD`).split("\n").filter(Boolean));
+  const runs = all.filter((x) => onBranch.has(x.head));
+  if (!runs.length) return undefined;
+  const firstPass = runs.findIndex((x) => x.ok);
+  return {
+    runs: runs.length,
+    failed: runs.filter((x) => !x.ok).length,
+    first_pass_run: firstPass >= 0 ? firstPass + 1 : null,
+    failed_gates: [...new Set(runs.flatMap((x) => x.failed))],
+    minutes: Math.round(runs.reduce((s, x) => s + (x.ms || 0), 0) / 60000),
+  };
 }
 
 // Every gate that ran passed; red may be skipped with --no-red.
@@ -246,14 +297,23 @@ export function runGates(root, opts = {}, deps = {}) {
   if (!opts.rerun && !git("status", "--porcelain")) {
     const hit = cachedGates(git, root, head, key);
     // A cached run without red is not reused when red is asked for.
-    if (hit && (opts.red === false || hit.r.red)) return { ...hit.r, reused: hit.at };
+    if (hit && (opts.red === false || hit.r.red)) return withAttempts(git, root, { ...hit.r, reused: hit.at });
   }
   const release = opts.acquireSlot?.() ?? (() => {});
+  const started = Date.now();
+  let r;
   try {
-    return runFresh(root, opts, deps, { git, raw, config, head, key });
+    r = runFresh(root, opts, deps, { git, raw, config, head, key });
   } finally {
     release();
   }
+  if (r.mergeBase) recordRun(git, root, head, r, Date.now() - started);
+  return withAttempts(git, root, r);
+}
+
+function withAttempts(git, root, r) {
+  const attempts = r.mergeBase ? branchAttempts(git, root, r.mergeBase) : undefined;
+  return attempts ? { ...r, attempts } : r;
 }
 
 function runFresh(root, opts, deps, { git, raw, config, head, key }) {
