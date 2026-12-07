@@ -59,3 +59,47 @@ describe("toMarkdown", () => {
     expect(md).toContain("| `apps/web/src/app/**` | 20.0 | 5.0 | 30 / 13 | **below** |");
   });
 });
+
+// PulsePath: Gradle apps had no coverage in CI; Kover writes JaCoCo-format XML per module and for the root.
+describe("Kover (Gradle apps)", () => {
+  const report = (lineMissed, lineCovered, brMissed, brCovered) =>
+    `<?xml version="1.0"?><report name="x"><package name="a/b"><class name="a/b/C"><counter type="LINE" missed="99" covered="1"/></class>` +
+    `<counter type="LINE" missed="99" covered="1"/></package><counter type="INSTRUCTION" missed="5" covered="5"/>` +
+    `<counter type="BRANCH" missed="${brMissed}" covered="${brCovered}"/><counter type="LINE" missed="${lineMissed}" covered="${lineCovered}"/></report>`;
+
+  it("reads the report-level line and branch counters, not a package's", async () => {
+    const { koverTotals } = await import("./coverage-table.mjs");
+    expect(koverTotals(report(12, 88, 40, 60))).toEqual({ lines: [88, 100], branches: [60, 100] });
+  });
+
+  it("reads minBound rules for lines and branches", async () => {
+    const { koverThresholds } = await import("./coverage-table.mjs");
+    expect(koverThresholds("kover { reports { verify { rule { minBound(85)\n minBound(60, kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH) } } } }")).toEqual({ lines: 85, branches: 60 });
+    expect(koverThresholds("")).toEqual({ lines: 0, branches: 0 });
+  });
+
+  it("finds the root report and each module's, and checks the root against the thresholds", async () => {
+    const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { koverReports, koverRows } = await import("./coverage-table.mjs");
+    const root = mkdtempSync(join(tmpdir(), "kover-"));
+    try {
+      const put = (dir, xml) => {
+        mkdirSync(join(root, dir, "build/reports/kover"), { recursive: true });
+        writeFileSync(join(root, dir, "build/reports/kover/report.xml"), xml);
+      };
+      put(".", report(12, 88, 40, 60));
+      put("core/engine", report(2, 98, 10, 90));
+      mkdirSync(join(root, "node_modules/x/build/reports/kover"), { recursive: true });
+      writeFileSync(join(root, "node_modules/x/build/reports/kover/report.xml"), report(0, 1, 0, 1));
+      const reports = koverReports(root);
+      expect(reports.map((r) => r.area)).toEqual(["all", "core/engine"]);
+      const rows = koverRows(reports, { lines: 85, branches: 65 });
+      expect(rows[0]).toMatchObject({ area: "all", lines: 88, branches: 60, min: "85 / 65", ok: false });
+      expect(rows[1]).toMatchObject({ area: "core/engine", lines: 98, branches: 90, min: "—", ok: true });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
