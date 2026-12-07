@@ -51,3 +51,16 @@ A greenfield app adds a capability in nearly every change; set `risk.new_capabil
 ## Faster local gates
 
 `scope.json` holds the defaults for `scope:`, on by default: a change in at most 3 modules that touches no build file, `gradle/`, schema or migration runs `./gradlew <module>:testDebugUnitTest <module>:lintDebug` and `<module>:assembleDebug` for those modules only, risk-high or not (`full_on_risk: false`); CI runs the full suite on every PR. Set `scope: { enabled: false }` for full local runs, or `full_on_risk: true` and a lower `max_modules` to be stricter. New apps get `commands.check: ./gradlew testDebugUnitTest lintDebug`: `./gradlew check` runs the unit tests twice (debug and release).
+
+## Coverage in CI (Kover)
+
+Apply the Kover Gradle plugin (`org.jetbrains.kotlinx.kover`) to the root project and to each module with logic, aggregate the modules in the root project (`dependencies { kover(project(":core:engine")) ... }`), and set the minimums in the root `build.gradle.kts`:
+
+```kotlin
+kover { reports { verify { rule {
+  minBound(85)                                                   // lines
+  minBound(60, kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH)
+} } } }
+```
+
+Add `koverXmlReport koverVerify` to `commands.check` (and to CI), so a drop below the minimum fails the build. The build's evidence then shows a coverage table from `build/reports/kover/report*.xml`: the root report checked against the `minBound` rules, plus one row per module that writes its own report. Start the minimums at the current values and only raise them; Compose-generated branches keep the branch figure lower than the line figure.
