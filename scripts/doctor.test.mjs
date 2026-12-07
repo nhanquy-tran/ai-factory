@@ -205,4 +205,15 @@ describe("setupRepo", () => {
     expect(calls).toContain("api -X PUT repos/o/app/actions/permissions/workflow -f default_workflow_permissions=write -F can_approve_pull_request_reviews=true");
     expect(done.at(-1)).toBe("Actions may create pull requests");
   });
+
+  it("turns on Dependabot alerts everywhere and secret scanning with push protection on a public repo", () => {
+    const { gh, calls } = fakeGh();
+    const done = setupRepo("o/app", gh);
+    expect(calls).toContain("api -X PUT repos/o/app/vulnerability-alerts");
+    expect(calls).toContain("api -X PATCH repos/o/app --input -");
+    expect(done).toEqual(expect.arrayContaining(["Dependabot alerts on", "secret scanning and push protection on"]));
+    const priv = fakeGh({ "repo view": { visibility: "PRIVATE", defaultBranchRef: { name: "main" }, viewerPermission: "ADMIN" } });
+    setupRepo("o/app", priv.gh);
+    expect(priv.calls).not.toContain("api -X PATCH repos/o/app --input -");
+  });
 });

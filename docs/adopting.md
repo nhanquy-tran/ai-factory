@@ -88,6 +88,14 @@ Workflows that check a PR (review, architect, spec gate, pack CI, evidence) read
 
 Repo variables override the config for quick changes: `FACTORY_SCHEDULER=off`, `FACTORY_MAX_PARALLEL`, `FACTORY_WEB_LANES`, `FACTORY_MIN_QUEUE`, `FACTORY_BUILD_PROVIDER`, `FACTORY_BUILD_MODEL`, `FACTORY_CLAUDE_MODEL`, `FACTORY_REVIEW_PROVIDER`, `FACTORY_REVIEW_MODEL`, `FACTORY_MIN_BALANCE_USD`, and for the extras `FACTORY_SPEC_MODEL`, `FACTORY_DOCS_MODEL`, `FACTORY_FIXER_MODEL`, `FACTORY_STEWARD_MODEL`.
 
+## Security scanning
+
+Free scans on every app, no licence needed:
+
+- **Secrets** (gitleaks) and **known vulnerable dependencies** (OSV-Scanner) run in the `factory` job of `ci.yml` on every PR and push to main, on the new commits and on the lockfiles. `security.secrets` defaults to `block` (a leaked key fails the check), `security.dependencies` to `report` (a warning); set it to `block` once the app is clean. A Gradle app needs dependency locking (`gradle.lockfile`) for OSV-Scanner to see its libraries.
+- **CodeQL** runs from `factory-security.yml` on public repos (free there; a private repo would need GitHub Code Security, so the job skips it). `security.codeql: off` turns it off.
+- `setup-repo` turns on Dependabot alerts (free on every repo) and, on a public repo, secret scanning with push protection.
+
 ## Apps that do not build with npm
 
 The workflows run the app's own commands, so any stack works once its config says how to check, build and run tests: `commands.check`, `commands.build`, `tests.run` (a command that takes test files or folders and fails when a test fails), `tests.glob`, the acceptance folder and `tools.allow`. When `tests.run` or `tools.allow` differ from the defaults, the build agents also get one prompt line naming the app's commands, and their allowlists gain `tests.run` and `tools.allow`; npm apps on the defaults see no change. A stack pack bundles these values with rules and platform notes: `packs/android-compose/README.md` is the Gradle example.

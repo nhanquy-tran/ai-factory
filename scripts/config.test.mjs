@@ -109,6 +109,15 @@ describe("envLines", () => {
   });
 });
 
+describe("security", () => {
+  it("blocks secrets, reports dependencies and runs CodeQL by default, and rejects other values", () => {
+    const env = Object.fromEntries(envLines(loadConfig({}).config, "app").map((l) => l.split(/=(.*)/s).slice(0, 2)));
+    expect([env.FC_SECURITY_SECRETS, env.FC_SECURITY_DEPENDENCIES, env.FC_SECURITY_CODEQL]).toEqual(["block", "report", "on"]);
+    expect(loadConfig({ security: { dependencies: "block", codeql: "off" } }).problems).toEqual([]);
+    expect(loadConfig({ security: { secrets: "warn", codeql: "yes" } }).problems).toEqual(["security.secrets must be block, report or off", "security.codeql must be on or off"]);
+  });
+});
+
 describe("local builds", () => {
   it("allows two heavy builds at once by default and rejects a bad limit or full_on_risk", () => {
     expect(loadConfig({}).config.local).toEqual({ max_builds: 2 });

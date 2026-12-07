@@ -18,6 +18,7 @@ export const BASE_CALLERS = [
   "factory-review.yml",
   "factory-router.yml",
   "factory-scheduler.yml",
+  "factory-security.yml",
   "factory-spec-approved.yml",
   "factory-sync.yml",
 ];

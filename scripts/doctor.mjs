@@ -74,13 +74,14 @@ export function localChecks(root) {
 
   const wf = (f) => join(root, ".github/workflows", f);
   const want = [...BASE_CALLERS, ...Object.entries(FEATURE_CALLERS).filter(([k]) => config.features[k]).map(([, f]) => f)];
-  const optional = ["factory-sync.yml", ...(config.scheduler.enabled ? [] : ["factory-scheduler.yml"])];
+  // factory-security.yml (CodeQL) came with v1.8; apps onboarded before it get a warning, not a failure.
+  const optional = ["factory-sync.yml", "factory-security.yml", ...(config.scheduler.enabled ? [] : ["factory-scheduler.yml"])];
   const missingCallers = want.filter((f) => !existsSync(wf(f)));
   const hard = missingCallers.filter((f) => !optional.includes(f));
   const soft = missingCallers.filter((f) => optional.includes(f));
   if (hard.length) out.push(fail(`workflow callers missing: ${hard.join(", ")}`));
   else out.push(ok(`${want.length - soft.length} workflow callers present`));
-  if (soft.length) out.push(warn(`optional callers missing: ${soft.join(", ")} (sync keeps factory PRs up to date with main)`));
+  if (soft.length) out.push(warn(`optional callers missing: ${soft.join(", ")} (sync keeps factory PRs up to date with main; security runs CodeQL on a public repo)`));
 
   const refs = workflowRefs(root);
   const wrong = refs.filter((r) => r.ref !== ref);
@@ -119,7 +120,7 @@ const REQUIRED_SECRETS = (config) => {
   return [...new Set(providers.map((p) => (p === "deepseek" ? "DEEPSEEK_API_KEY" : "CLAUDE_API_KEY")))];
 };
 
-const defaultGh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+const defaultGh = (args, input) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
 
 export function remoteChecks(repo, config, gh = defaultGh) {
   const out = [];
@@ -172,6 +173,23 @@ export function setupRepo(repo, gh = defaultGh) {
   for (const [name, [color, description]] of Object.entries(LABELS)) {
     gh(["label", "create", name, "--repo", repo, "--color", color, "--description", description, "--force"]);
     done.push(`label ${name}`);
+  }
+  // Free on every repo: Dependabot alerts. Public repos also get secret scanning and push protection.
+  try {
+    gh(["api", "-X", "PUT", `repos/${repo}/vulnerability-alerts`]);
+    done.push("Dependabot alerts on");
+  } catch {
+    done.push("could not turn on Dependabot alerts (needs admin)");
+  }
+  try {
+    const info = JSON.parse(gh(["repo", "view", repo, "--json", "visibility"]) || "{}");
+    if (info.visibility === "PUBLIC") {
+      const body = JSON.stringify({ security_and_analysis: { secret_scanning: { status: "enabled" }, secret_scanning_push_protection: { status: "enabled" } } });
+      gh(["api", "-X", "PATCH", `repos/${repo}`, "--input", "-"], body);
+      done.push("secret scanning and push protection on");
+    }
+  } catch {
+    done.push("could not turn on secret scanning (needs admin)");
   }
   const perms = JSON.parse(gh(["api", `repos/${repo}/actions/permissions/workflow`]));
   if (!perms.can_approve_pull_request_reviews) {
