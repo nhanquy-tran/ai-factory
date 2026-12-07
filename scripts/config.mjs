@@ -42,6 +42,9 @@ export const DEFAULTS = {
     // Claude Code model per role for desktop agents (`ai-factory agents`), e.g. { developer: sonnet, spec-writer: opus }.
     local: {},
   },
+  // Free security scans: secrets (gitleaks) and dependencies (OSV-Scanner) in checks.yml, CodeQL on public repos
+  // (security.yml). block fails the check, report warns, off skips.
+  security: { secrets: "block", dependencies: "report", codeql: "on" },
   // Local builds on the desktop: at most max_builds heavy builds at once across worktrees (`ai-factory slot`).
   local: { max_builds: 2 },
   // Requirement IDs (e.g. "[A-Z]+-\\d{2,}") that every test must trace to; empty = off. Checked by the pack gates.
@@ -158,6 +161,8 @@ export function loadConfig(raw) {
     problems.push("android.network_modules must be a list of module paths, e.g. [data/ai-summary]");
   }
   if (typeof config.android.no_logging !== "boolean") problems.push("android.no_logging must be true or false");
+  for (const k of ["secrets", "dependencies"]) if (!["block", "report", "off"].includes(config.security?.[k])) problems.push(`security.${k} must be block, report or off`);
+  if (!["on", "off"].includes(config.security?.codeql)) problems.push("security.codeql must be on or off");
   if (!(Number.isInteger(config.local?.max_builds) && config.local.max_builds >= 0)) problems.push("local.max_builds must be a whole number (0 turns the limit off)");
   // scope: risk-based check and build for local gates (scripts/gates-scope.mjs; pack defaults in packs/<pack>/scope.json).
   if (raw.scope !== undefined) {
@@ -233,6 +238,9 @@ export function envLines(config, repoName = "") {
     FC_ANDROID_NETWORK_MODULES: list(c.android.network_modules),
     FC_ANDROID_NO_LOGGING: onOff(c.android.no_logging),
     FC_TOOLS_EXTRA: extraTools(c),
+    FC_SECURITY_SECRETS: c.security.secrets,
+    FC_SECURITY_DEPENDENCIES: c.security.dependencies,
+    FC_SECURITY_CODEQL: c.security.codeql,
     FC_AGENT_COMMANDS: agentCommands(c),
     FC_TIMEOUT_TEST_WRITER: String(c.timeouts.test_writer),
     FC_TIMEOUT_DEVELOPER: String(c.timeouts.developer),

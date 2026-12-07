@@ -1,0 +1,50 @@
+name: security
+
+# Reusable CodeQL code scanning for a public app (free there; private repos need GitHub Code Security, so the job
+# skips them and the free gitleaks and OSV scans in checks.yml cover them). Called by the app's
+# factory-security.yml, which grants security-events: write. Languages follow the packs: android-compose is
+# java-kotlin (built with the app's setup action and ./gradlew assembleDebug), anything else javascript-typescript.
+
+on:
+  workflow_call:
+    inputs:
+      factory_ref: { type: string, default: v1 }
+
+jobs:
+  codeql:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Languages
+        id: lang
+        run: |
+          if [ "$FC_SECURITY_CODEQL" = "off" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "security.codeql is off" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          if [[ ",$FC_PACKS," == *",android-compose,"* ]]; then echo "language=java-kotlin" >> "$GITHUB_OUTPUT"; echo "mode=manual" >> "$GITHUB_OUTPUT"
+          else echo "language=javascript-typescript" >> "$GITHUB_OUTPUT"; echo "mode=none" >> "$GITHUB_OUTPUT"; fi
+      - uses: github/codeql-action/init@v3
+        if: steps.lang.outputs.skip != 'true'
+        with:
+          languages: ${{ steps.lang.outputs.language }}
+          build-mode: ${{ steps.lang.outputs.mode }}
+      - uses: ./.github/actions/setup
+        if: steps.lang.outputs.skip != 'true' && steps.lang.outputs.mode == 'manual'
+      - name: Build for CodeQL
+        if: steps.lang.outputs.skip != 'true' && steps.lang.outputs.mode == 'manual'
+        run: ./gradlew --console=plain assembleDebug
+      - uses: github/codeql-action/analyze@v3
+        if: steps.lang.outputs.skip != 'true'
+        with:
+          category: /language:${{ steps.lang.outputs.language }}

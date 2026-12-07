@@ -3,6 +3,7 @@ name: checks
 # Reusable factory checks for the app's own CI (ci.yml calls this next to its app jobs):
 #   spec-gate   on spec/* PRs: the spec eval (size, Wiring, Access, risky design sections)
 #   pack-ci     on PRs and dispatched runs: each stack pack's CI (migration checks) and fast gates (wiring)
+#   security    on PRs and pushes: gitleaks on the new commits, OSV-Scanner on the lockfiles (security.* in the config)
 
 on:
   workflow_call:
@@ -66,3 +67,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: bash .factory/core/scripts/pack-ci.sh
+
+  security:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          # Config from the base branch: a PR must not loosen the gates it is checked by.
+          BASE_REF="${GITHUB_BASE_REF:-main}" bash .factory/core/scripts/base-config.sh "$RUNNER_TEMP/factory-config.yml"
+          yq -o=json '.' "$RUNNER_TEMP/factory-config.yml" > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Secrets in the new commits (gitleaks)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          RANGE=""
+          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BASE" 2>/dev/null; then RANGE="$BASE..$HEAD"; fi
+          RANGE="$RANGE" bash .factory/core/scripts/security-scan.sh secrets
+      - name: Known vulnerable dependencies (OSV-Scanner)
+        run: bash .factory/core/scripts/security-scan.sh dependencies
