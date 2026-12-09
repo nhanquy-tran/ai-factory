@@ -49,7 +49,8 @@ const HELP = `AI factory (${REPO})
   agents      rewrite .claude/agents pointers from .factory/config.yml (models.local)
   eval        the spec gate or coverage eval with the app's settings   spec <change> | coverage <change> <tests...>
   land        merge a green PR like a merge queue: update it from main once, wait for its checks, squash-merge that head
-                <pr> [--repo owner/name]
+                <pr> [--repo owner/name] [--require security,e2e] (checks that must be present and pass;
+                risk-high PRs always need factory/review, or the architect on a spec PR; runs awaiting approval stop it)
   start       mark an issue as being built locally (board column in-progress)   <issue>
   slot        run a heavy command when a build slot is free (at most local.max_builds at once, all worktrees)
                 [--max N] -- <command...>     e.g. slot -- ./gradlew :feature:today:testDebugUnitTest
@@ -179,7 +180,8 @@ export function main(argv, root = process.cwd()) {
     const repo = opts.repo ?? originRepo(root);
     const pr = Number(opts._[1]);
     if (!repo || !pr) throw new Error("usage: ai-factory land <pr> [--repo owner/name]");
-    return land(pr, { repo, gh: (args) => ghRun(args) }).then((r) => {
+    const require = String(opts.require ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    return land(pr, { repo, gh: (args) => ghRun(args), require }).then((r) => {
       console.log(r.why);
       return r.ok ? 0 : 1;
     });

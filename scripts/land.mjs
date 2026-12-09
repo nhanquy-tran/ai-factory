@@ -1,7 +1,10 @@
 // Merges a green factory PR the way a merge queue would (decision 0012): bring it up to date with main once,
 // wait for the checks on that exact head, then squash-merge only that head. Main may move again while the
 // checks run; the PR is not updated a second time, so parallel lanes cannot starve each other.
-// Usage: ai-factory land <pr> [--repo owner/name]
+// Green means: every check passed, every workflow run on the head finished green (a run waiting for approval
+// never shows as a check, so land reads the runs too), and a risk-high PR has its gate check: factory/review
+// on a build PR, the architect on a spec PR. `require` adds checks that must be present and pass.
+// Usage: ai-factory land <pr> [--repo owner/name] [--require <part of a check name>]...
 const FAILED = new Set(["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR", "STALE"]);
 
 // "pass", "fail", "pending" or "none" for a PR's statusCheckRollup.
@@ -16,10 +19,60 @@ export function checksState(rollup = []) {
   return pending ? "pending" : "pass";
 }
 
-const FIELDS = "state,isDraft,headRefOid,mergeStateStatus,statusCheckRollup";
+const RISK_LABELS = ["risk-high", "risk:high"];
+const RUN_FAILED = new Set(["failure", "timed_out", "startup_failure", "cancelled"]);
+const WAITING = new Set(["action_required", "waiting"]);
 
-export async function land(pr, { repo, gh, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, waitMinutes = 45, startMinutes = 5 }) {
+// The latest run of each workflow on the head: "pass", "fail", "pending" or "approval" (a run that waits for
+// someone to approve it), with the names behind the answer.
+export function runsState(runs = []) {
+  const latest = new Map();
+  for (const r of runs) {
+    const prev = latest.get(r.name);
+    if (!prev || new Date(r.created_at) > new Date(prev.created_at)) latest.set(r.name, r);
+  }
+  const all = [...latest.values()];
+  const named = (f) => all.filter(f).map((r) => r.name);
+  const approval = named((r) => WAITING.has(r.status) || r.conclusion === "action_required");
+  if (approval.length) return { state: "approval", names: approval };
+  const failed = named((r) => r.status === "completed" && RUN_FAILED.has(r.conclusion));
+  if (failed.length) return { state: "fail", names: failed };
+  const pending = named((r) => r.status !== "completed");
+  return pending.length ? { state: "pending", names: pending } : { state: "pass", names: [] };
+}
+
+const checkName = (c) => (c.__typename === "StatusContext" ? c.context : `${c.workflowName ? `${c.workflowName} / ` : ""}${c.name}`);
+const checkPassed = (c) => (c.__typename === "StatusContext" ? c.state === "SUCCESS" : c.status === "COMPLETED" && c.conclusion === "SUCCESS");
+
+// Check patterns this PR needs besides "everything green": the risk gate of a risk-high PR, plus `require`.
+export function requiredChecks({ labels = [], headRefName = "" }, require = []) {
+  const out = [...require];
+  if (labels.some((l) => RISK_LABELS.includes(l.name ?? l))) {
+    if (headRefName.startsWith("spec/")) out.push("architect");
+    else out.push("factory/review");
+  }
+  return out;
+}
+
+// Required names (case-insensitive substrings of the check name) with no passing check yet.
+export function missingChecks(rollup = [], patterns = []) {
+  return patterns.filter((pat) => {
+    const want = pat.toLowerCase();
+    return !rollup.some((c) => checkName(c).toLowerCase().includes(want) && checkPassed(c));
+  });
+}
+
+const FIELDS = "state,isDraft,headRefOid,headRefName,labels,mergeStateStatus,statusCheckRollup";
+
+export async function land(pr, { repo, gh, require = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, waitMinutes = 45, startMinutes = 5 }) {
   const view = () => JSON.parse(gh(["pr", "view", String(pr), "--repo", repo, "--json", FIELDS]));
+  const runsOf = (sha) => {
+    try {
+      return JSON.parse(gh(["api", `repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`]) || "{}").workflow_runs || [];
+    } catch {
+      return [];
+    }
+  };
   let p = view();
   if (p.state !== "OPEN") return { ok: false, why: `PR #${pr} is ${p.state.toLowerCase()}` };
   if (p.isDraft) return { ok: false, why: `PR #${pr} is a draft` };
@@ -39,14 +92,23 @@ export async function land(pr, { repo, gh, sleep = (ms) => new Promise((r) => se
     if (p.headRefOid === before) return { ok: false, why: `PR #${pr}: the update did not show up; land again` };
   }
   const head = p.headRefOid;
-  log(`Waiting for the checks on ${head.slice(0, 7)}.`);
+  const needed = requiredChecks(p, require);
+  log(`Waiting for the checks on ${head.slice(0, 7)}${needed.length ? ` (required: ${needed.join(", ")})` : ""}.`);
   const started = Date.now();
   for (;;) {
     const state = checksState(p.statusCheckRollup);
+    const runs = runsState(runsOf(head));
+    const missing = missingChecks(p.statusCheckRollup, needed);
     const minutes = (Date.now() - started) / 60000;
-    if (state === "fail") return { ok: false, why: `PR #${pr}: a check failed on ${head.slice(0, 7)}` };
-    if (state === "pass") break;
-    if (state === "none" && minutes > startMinutes) return { ok: false, why: `PR #${pr}: no checks started on ${head.slice(0, 7)} in ${startMinutes} minutes` };
+    const at = head.slice(0, 7);
+    if (state === "fail") return { ok: false, why: `PR #${pr}: a check failed on ${at}` };
+    if (runs.state === "fail") return { ok: false, why: `PR #${pr}: workflow run(s) failed on ${at}: ${runs.names.join(", ")}` };
+    if (runs.state === "approval") return { ok: false, why: `PR #${pr}: workflow run(s) on ${at} wait for approval and have not run: ${runs.names.join(", ")}. Approve them in Actions, then land again` };
+    if (state === "pass" && runs.state === "pass" && !missing.length) break;
+    if (state === "none" && runs.state === "pass" && minutes > startMinutes) return { ok: false, why: `PR #${pr}: no checks started on ${at} in ${startMinutes} minutes` };
+    if (state === "pass" && runs.state === "pass" && missing.length && minutes > startMinutes) {
+      return { ok: false, why: `PR #${pr}: required check(s) did not pass on ${at}: ${missing.join(", ")}` };
+    }
     if (minutes > waitMinutes) return { ok: false, why: `PR #${pr}: checks still running after ${waitMinutes} minutes` };
     await sleep(20000);
     p = view();
