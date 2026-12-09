@@ -59,4 +59,10 @@ gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" > /dev/null 2
 if [ "${FC_EVALS:-off}" = on ]; then gh workflow run factory-evals.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" -f mode=replay > /dev/null 2>&1 || true; fi
 if [ "${FC_PRODUCT_CHECK:-off}" = on ]; then gh workflow run factory-product.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" > /dev/null 2>&1 || true; fi
 if [ -n "$NOTE" ]; then gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Factory sync: merged main; $NOTE. Checks dispatched." > /dev/null || true; fi
+# The conflict was the only reason for needs-human (watchdog or PR open): it is gone now (mycrm #251).
+if gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels -q '.labels[].name' 2>/dev/null | grep -qx needs-human \
+  && gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json comments -q '[.comments[].body]' 2>/dev/null | node "$(dirname "$0")/conflict-only.mjs"; then
+  gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label needs-human > /dev/null 2>&1 || true
+  gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Factory sync: removed needs-human; the conflict with main was its only reason." > /dev/null || true
+fi
 echo "#$PR: merged main${NOTE:+; $NOTE}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
