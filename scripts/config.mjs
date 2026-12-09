@@ -55,6 +55,10 @@ export const DEFAULTS = {
   android: { network_modules: [], no_logging: false },
   // node-postgres pack: the tenant column every table needs (empty skips that check; RLS and a policy stay required).
   postgres: { tenant_column: "workspace_id" },
+  // Module boundaries (scripts/module-check.mjs): capability folders under `roots` (one `*` segment allowed) are
+  // imported only through their index; `aliases` maps import prefixes to repo paths; `owners` makes every table
+  // name its owner capability and lets only that capability write it. Off while roots is empty.
+  modules: { roots: [], aliases: {}, owners: false },
   // web_paths: regex for UI work (web lanes); shared_lanes: builds outside UI and migrations that may run together.
   scheduler: { enabled: true, max_parallel: 3, web_lanes: 2, shared_lanes: 1, web_paths: "\\.tsx\\b|apps/web/", min_queue: 5 },
   dashboard: { colour: "#2457d6" },
@@ -166,6 +170,9 @@ export function loadConfig(raw) {
   if (!Number.isInteger(config.scheduler.max_parallel) || config.scheduler.max_parallel < 1 || config.scheduler.max_parallel > 10) {
     problems.push("scheduler.max_parallel must be a whole number from 1 to 10");
   }
+  if (!Array.isArray(config.modules.roots) || config.modules.roots.some((r) => typeof r !== "string" || r.includes(","))) problems.push("modules.roots must be a list of folders, e.g. [apps/api/src/capabilities, packages/*/src]");
+  if (!isObject(config.modules.aliases) || Object.values(config.modules.aliases).some((v) => typeof v !== "string")) problems.push('modules.aliases must map import prefixes to folders, e.g. { "@db/": packages/db/src/ }');
+  if (typeof config.modules.owners !== "boolean") problems.push("modules.owners must be true or false");
   if (typeof config.postgres.tenant_column !== "string" || !/^([a-z_][a-z0-9_]*)?$/.test(config.postgres.tenant_column)) {
     problems.push("postgres.tenant_column must be a lower-case column name such as workspace_id, or empty");
   }
@@ -250,6 +257,9 @@ export function envLines(config, repoName = "") {
     FC_ANDROID_NETWORK_MODULES: list(c.android.network_modules),
     FC_ANDROID_NO_LOGGING: onOff(c.android.no_logging),
     FC_TENANT_COLUMN: c.postgres.tenant_column,
+    FC_MODULE_ROOTS: list(c.modules.roots),
+    FC_MODULE_ALIASES: JSON.stringify(c.modules.aliases),
+    FC_MODULE_OWNERS: onOff(c.modules.owners),
     FC_TOOLS_EXTRA: extraTools(c),
     FC_SECURITY_SECRETS: c.security.secrets,
     FC_SECURITY_DEPENDENCIES: c.security.dependencies,

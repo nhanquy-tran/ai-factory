@@ -275,3 +275,14 @@ describe("models.build_high and scheduler.max_parallel", () => {
   });
 });
 
+describe("modules", () => {
+  it("is off by default, exported, and validated", async () => {
+    const { loadConfig, envLines } = await import("./config.mjs");
+    expect(envLines(loadConfig({}).config)).toEqual(expect.arrayContaining(["FC_MODULE_ROOTS=", "FC_MODULE_OWNERS=off"]));
+    const on = loadConfig({ modules: { roots: ["apps/api/src/capabilities", "packages/*/src"], aliases: { "@db/": "packages/db/src/" }, owners: true } });
+    expect(on.problems).toEqual([]);
+    expect(envLines(on.config)).toEqual(expect.arrayContaining(["FC_MODULE_ROOTS=apps/api/src/capabilities,packages/*/src", 'FC_MODULE_ALIASES={"@db/":"packages/db/src/"}', "FC_MODULE_OWNERS=on"]));
+    expect(loadConfig({ modules: { roots: "apps", owners: "yes" } }).problems).toHaveLength(2);
+  });
+});
+
