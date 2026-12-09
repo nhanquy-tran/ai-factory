@@ -1,0 +1,32 @@
+name: "Factory 10: AI evals"
+
+# Needs features.evals: true and evals.command in .factory/config.yml. Replay mode (recorded answers) on PRs,
+# live mode nightly on main with the secrets listed in evals.secrets (the build dispatches it for factory PRs).
+on:
+  schedule:
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+    inputs:
+      pr: { description: "PR number (empty: main)", required: false, default: "" }
+      mode: { description: "replay or live (live only on main)", required: false, default: live }
+  pull_request:
+    types: [opened, synchronize, labeled]
+    branches: [main]
+
+concurrency:
+  group: evals-${{ github.event.pull_request.number || inputs.pr || 'main' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  evals:
+    uses: nhanquy-tran/ai-factory/.github/workflows/evals.yml@v1
+    secrets: inherit
+    with:
+      factory_ref: v1
+      pr: ${{ github.event.pull_request.number && format('{0}', github.event.pull_request.number) || inputs.pr || '' }}
+      mode: ${{ github.event_name == 'schedule' && 'live' || inputs.mode || 'replay' }}
