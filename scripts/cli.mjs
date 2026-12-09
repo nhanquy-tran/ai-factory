@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { doctor, failed, setupRepo } from "./doctor.mjs";
 import { collect, postUsage, prForChange, sessionDirs } from "./claude-usage.mjs";
-import { land, landCandidates } from "./land.mjs";
+import { ARCHITECT, land, landCandidates } from "./land.mjs";
 import { evidence, passed, runGates } from "./local-gates.mjs";
 import { CORE, FEATURE_CALLERS, REPO, init, writeAgents } from "./onboard.mjs";
 import { acquire, runInSlot } from "./slot.mjs";
@@ -178,15 +178,16 @@ export function main(argv, root = process.cwd()) {
   }
   if (cmd === "land" && opts.ready) {
     const repo = opts.repo ?? originRepo(root);
-    if (!repo) throw new Error("usage: ai-factory land --ready [--repo owner/name] [--require a,b]");
+    if (!repo) throw new Error("usage: ai-factory land --ready [--repo owner/name] [--require a,b] [--specs]");
     const require = String(opts.require === true ? "" : opts.require ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     const prs = JSON.parse(ghRun(["pr", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", "number,headRefName,isDraft,labels,statusCheckRollup"]));
-    const ready = landCandidates(prs);
+    const ready = landCandidates(prs, { specs: opts.specs === true || opts.specs === "true" });
+    const isSpec = new Set(prs.filter((p) => p.headRefName.startsWith("spec/")).map((p) => p.number));
     console.log(ready.length ? `Ready to land: ${ready.map((n) => `#${n}`).join(", ")}` : "No factory PR is ready to land.");
     return (async () => {
       let failed = 0;
       for (const pr of ready) {
-        const r = await land(pr, { repo, gh: (args) => ghRun(args), require });
+        const r = await land(pr, { repo, gh: (args) => ghRun(args), require: isSpec.has(pr) ? [...require, ARCHITECT] : require });
         console.log(r.why);
         if (!r.ok) failed++;
       }

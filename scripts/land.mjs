@@ -60,13 +60,16 @@ export const BLOCKING_LABELS = ["architect-changes-needed", "review-changes-need
 // or a passed AI review with the other checks still running (the review often ends before CI; land waits for them).
 // Spec PRs stay with a person: merging a spec is the approval of what gets built.
 export const HOLD_LABELS = [...BLOCKING_LABELS, "on-hold"];
-export function landCandidates(prs = []) {
+// With specs (land.specs), spec PRs whose factory/architect status passed are candidates too.
+export const ARCHITECT = "factory/architect";
+const passedStatus = (p, context) => (p.statusCheckRollup ?? []).some((c) => c.context === context && c.state === "SUCCESS");
+export function landCandidates(prs = [], { specs = false } = {}) {
   return prs
-    .filter((p) => p.headRefName?.startsWith("factory/") && !p.isDraft)
+    .filter((p) => !p.isDraft && (p.headRefName?.startsWith("factory/") || (specs && p.headRefName?.startsWith("spec/") && passedStatus(p, ARCHITECT))))
     .filter((p) => !(p.labels ?? []).some((l) => HOLD_LABELS.includes(l.name ?? l)))
     .filter((p) => {
       const state = checksState(p.statusCheckRollup);
-      const reviewed = (p.statusCheckRollup ?? []).some((c) => c.context === "factory/review" && c.state === "SUCCESS");
+      const reviewed = passedStatus(p, p.headRefName.startsWith("spec/") ? ARCHITECT : "factory/review");
       return state === "pass" || (state === "pending" && reviewed);
     })
     .map((p) => p.number)

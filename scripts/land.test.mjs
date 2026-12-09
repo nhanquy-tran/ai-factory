@@ -166,4 +166,19 @@ describe("landCandidates", () => {
     ];
     expect(landCandidates(prs)).toEqual([3, 9, 13]);
   });
+
+  it("takes spec PRs only with specs on and factory/architect passed", () => {
+    const architect = (state) => ({ __typename: "StatusContext", context: "factory/architect", state });
+    const ci = { __typename: "CheckRun", name: "ci", status: "COMPLETED", conclusion: "SUCCESS" };
+    const prs = [
+      pr(20, { headRefName: "spec/20", statusCheckRollup: [ci, architect("SUCCESS")] }),
+      pr(21, { headRefName: "spec/21", statusCheckRollup: [ci, architect("FAILURE")] }),
+      pr(22, { headRefName: "spec/22", statusCheckRollup: [ci] }),
+      pr(23, { headRefName: "spec/23", statusCheckRollup: [ci, architect("SUCCESS")], labels: [{ name: "architect-changes-needed" }] }),
+      pr(24, { headRefName: "spec/24", statusCheckRollup: [{ ...ci, status: "IN_PROGRESS", conclusion: null }, architect("SUCCESS")] }),
+      pr(3),
+    ];
+    expect(landCandidates(prs)).toEqual([3]);
+    expect(landCandidates(prs, { specs: true })).toEqual([3, 20, 24]);
+  });
 });

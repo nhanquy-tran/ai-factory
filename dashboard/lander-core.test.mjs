@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const mod = { exports: {} };
 new Function("module", readFileSync(new URL("./lander-core.js", import.meta.url), "utf8"))(mod);
-const { checksOf, classify, landerView } = mod.exports;
+const { checksOf, checksFromRollup, landSpecsOn, classify, landerView } = mod.exports;
 
 const ok = (name) => ({ name, state: "success" });
 const running = (name) => ({ name, state: "pending" });
@@ -28,7 +28,7 @@ describe("checksOf", () => {
 describe("classify", () => {
   it("follows land --ready: green, or review passed with checks running, is ready", () => {
     expect(classify(pr(1)).lane).toBe("ready");
-    expect(classify(pr(2, { checks: [running("ci"), ok("factory/review")] }))).toEqual({ lane: "ready", why: "review passed; land waits for ci" });
+    expect(classify(pr(2, { checks: [running("ci"), ok("factory/review")] }))).toEqual({ lane: "ready", why: "AI review passed; land waits for ci" });
   });
 
   it("waits for the AI review", () => {
@@ -60,5 +60,41 @@ describe("landerView", () => {
     const v = landerView(prs, [{ status: "completed", conclusion: "skipped" }]);
     expect(v.landing).toBeNull();
     expect(v.queue.map((p) => p.number)).toEqual([3, 9]);
+  });
+});
+
+describe("spec PRs (land.specs)", () => {
+  const spec = (number, checks) => ({ number, headRefName: `spec/${number}`, draft: false, labels: [], checks });
+
+  it("are ready once the architect review passed, and wait for it otherwise", () => {
+    expect(classify(spec(30, [ok("factory/architect")])).lane).toBe("ready");
+    expect(classify(spec(31, [ok("ci")]))).toEqual({ lane: "waiting", why: "waiting for the architect review" });
+    expect(classify(spec(32, [running("ci"), ok("factory/architect")])).why).toBe("architect review passed; land waits for ci");
+  });
+
+  it("join the view only with specs on", () => {
+    const prs = [spec(30, [ok("factory/architect")]), pr(3)];
+    expect(landerView(prs, []).queue.map((p) => p.number)).toEqual([3]);
+    expect(landerView(prs, [], { specs: true }).queue.map((p) => p.number)).toEqual([3, 30]);
+  });
+
+  it("reads land.specs from the config, block or inline", () => {
+    expect(landSpecsOn("features:\n  auto_land: true\nland:\n  require: [security]\n  specs: true\n")).toBe(true);
+    expect(landSpecsOn("land: { require: [security], specs: true }\n")).toBe(true);
+    expect(landSpecsOn("land:\n  specs: false\nother:\n  specs: true\n")).toBe(false);
+    expect(landSpecsOn("")).toBe(false);
+  });
+});
+
+describe("checksFromRollup", () => {
+  it("maps GraphQL check runs and statuses", () => {
+    const nodes = [
+      { __typename: "CheckRun", name: "ci", status: "COMPLETED", conclusion: "SUCCESS" },
+      { __typename: "CheckRun", name: "e2e", status: "IN_PROGRESS", conclusion: null },
+      { __typename: "CheckRun", name: "sec", status: "COMPLETED", conclusion: "FAILURE" },
+      { __typename: "StatusContext", context: "factory/review", state: "PENDING" },
+      { __typename: "StatusContext", context: "factory/architect", state: "SUCCESS" },
+    ];
+    expect(checksFromRollup(nodes).map((c) => `${c.name}:${c.state}`)).toEqual(["ci:success", "e2e:pending", "sec:failure", "factory/review:pending", "factory/architect:success"]);
   });
 });

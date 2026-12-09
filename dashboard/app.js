@@ -440,29 +440,79 @@ function specRow({ pr, folder, issueNo, where, progress }) {
 
 // ---------- lander ----------
 
-// Without a token the check states cost two calls per open factory PR out of 60 an hour, so only a few are read.
+// Without a token the check states cost two calls per open PR out of 60 an hour, so only a few are read and the
+// section does not refresh by itself. With a token one GraphQL query and one REST call read everything, every 10 s
+// while the section is on screen.
 const LANDER_FREE_PRS = 4;
+const LANDER_MS = 10000;
+const LANDER_QUERY = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    config: object(expression: "HEAD:.factory/config.yml") { ... on Blob { text } }
+    open: pullRequests(states: OPEN, first: 50, orderBy: { field: CREATED_AT, direction: ASC }) {
+      nodes { number title url isDraft headRefName labels(first: 20) { nodes { name } }
+        commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+          __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } }
+    }
+    merged: pullRequests(states: MERGED, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes { number title url headRefName mergedAt }
+    }
+    building: issues(states: OPEN, labels: ["in-progress"], first: 20) { nodes { number title url } }
+  }
+}`;
 
-async function renderLander() {
-  const repo = project.repo;
+const lander = { busy: false, visible: false, timer: 0, at: 0 };
+
+async function landerData(repo) {
   const runs = await gh(`/repos/${repo}/actions/workflows/factory-land.yml/runs?per_page=20`)
     .then((r) => r.workflow_runs.filter((x) => x.conclusion !== "skipped"))
     .catch((e) => (e.status === 404 ? null : Promise.reject(e)));
-  const open = state.pulls.filter((p) => p.state === "open" && p.head.ref.startsWith("factory/"));
-  const deep = !!getToken() || open.length <= LANDER_FREE_PRS;
+  if (getToken()) {
+    const [owner, name] = repo.split("/");
+    const res = await gh("/graphql", { method: "POST", body: { query: LANDER_QUERY, variables: { owner, name } } });
+    if (res.errors) throw new Error(res.errors.map((e) => e.message).join("; "));
+    const r = res.data.repository;
+    const prs = r.open.nodes.map((p) => ({
+      number: p.number, headRefName: p.headRefName, draft: p.isDraft, labels: p.labels.nodes, known: true,
+      checks: LanderCore.checksFromRollup(p.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes || []),
+      link: { html_url: p.url, number: p.number, state: "open" }, title: p.title,
+    }));
+    const landed = r.merged.nodes.map((p) => ({ number: p.number, headRefName: p.headRefName, mergedAt: p.mergedAt, link: { html_url: p.url, number: p.number, merged_at: p.mergedAt } }));
+    return { runs, prs, landed, building: r.building.nodes.map((i) => ({ number: i.number, title: i.title, html_url: i.url })), specs: LanderCore.landSpecsOn(r.config?.text || "") };
+  }
+  const config = await gh(`/repos/${repo}/contents/.factory/config.yml`, { raw: true }).catch(() => "");
+  const specs = LanderCore.landSpecsOn(typeof config === "string" ? config : "");
+  const open = state.pulls.filter((p) => p.state === "open" && (p.head.ref.startsWith("factory/") || (specs && p.head.ref.startsWith("spec/"))));
+  const deep = open.length <= LANDER_FREE_PRS;
   const prs = await Promise.all(open.map(async (p) => {
     const [status, checkRuns] = deep ? await Promise.all([
       gh(`/repos/${repo}/commits/${p.head.sha}/status`).then((r) => r.statuses).catch(() => []),
       gh(`/repos/${repo}/commits/${p.head.sha}/check-runs?per_page=100`).then((r) => r.check_runs).catch(() => []),
     ]) : [[], []];
-    return { number: p.number, headRefName: p.head.ref, draft: p.draft, labels: p.labels, checks: LanderCore.checksOf(status, checkRuns), pr: p, known: deep };
+    return { number: p.number, headRefName: p.head.ref, draft: p.draft, labels: p.labels, checks: LanderCore.checksOf(status, checkRuns), link: p, known: deep };
   }));
-  if (repo !== project.repo) return;
-  const v = LanderCore.landerView(prs, runs || []);
+  const landed = state.pulls.filter((p) => p.merged_at).map((p) => ({ number: p.number, headRefName: p.head.ref, mergedAt: p.merged_at, link: p }));
   const building = state.issues.filter((i) => i.state === "open" && i.labels.some((l) => l.name === "in-progress"));
-  const landed = state.pulls.filter((p) => p.merged_at && p.head.ref.startsWith("factory/"))
-    .sort((a, b) => Date.parse(b.merged_at) - Date.parse(a.merged_at)).slice(0, 5);
+  return { runs, prs, landed, building, specs };
+}
 
+async function renderLander() {
+  const repo = project.repo;
+  if (lander.busy) return;
+  lander.busy = true;
+  try {
+    const d = await landerData(repo);
+    if (repo !== project.repo) return;
+    drawLander(d);
+    lander.at = Date.now();
+  } finally {
+    lander.busy = false;
+  }
+}
+
+function drawLander({ runs, prs, landed, building, specs }) {
+  const v = LanderCore.landerView(prs, runs || [], { specs });
+  const recent = landed.filter((p) => p.headRefName.startsWith("factory/") || (specs && p.headRefName.startsWith("spec/")))
+    .sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt)).slice(0, 5);
   const lastText = v.last ? `${v.last.conclusion} ${age(v.last.updated_at)} ago` : "none yet";
   put("lander-tiles", runs === null ? "" : [
     tile(v.active ? "Landing" : "Idle", v.active ? html`run started ${age(v.active.run_started_at || v.active.created_at)} ago` : `last run: ${lastText}`),
@@ -471,33 +521,48 @@ async function renderLander() {
     tile(String(v.blocked.length), "blocked"),
   ]);
 
+  const kindOf = (p) => (p.headRefName.startsWith("spec/") ? "spec" : "build");
   const usOf = (p) => {
-    const issue = state.byNumber.get(issueOf(p.number));
-    return issue ? html`<a href="${issue.html_url}" target="_blank" rel="noopener">#${issue.number}</a> ${issue.title}` : "";
+    const issue = state.byNumber.get(issueOf(p.number)) || state.byNumber.get(Number(p.headRefName.split("/")[1]));
+    return issue ? html`<a href="${issue.html_url}" target="_blank" rel="noopener">#${issue.number}</a> ${issue.title}` : (p.title || "");
   };
   const table = (rows, first) => html`<div class="table-wrap"><table>
     <thead><tr><th>${first}</th><th>PR</th><th>User story</th><th>Why</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
-  const row = (cell, p, why) => html`<tr><td>${cell}</td><td>${prLink("build", p.pr)}</td><td class="wrap">${usOf(p)}</td><td class="wrap muted">${why}</td></tr>`;
+  const row = (cell, p, why) => html`<tr><td>${cell}</td><td>${prLink(kindOf(p), p.link)}</td><td class="wrap">${usOf(p)}</td><td class="wrap muted">${why}</td></tr>`;
 
-  const parts = [];
+  const live = getToken() ? `Refreshes every ${LANDER_MS / 1000} s while this section is on screen` : "Add a token to refresh this section every 10 s";
+  const parts = [html`<p class="muted small">${specs ? "Spec PRs land too once the architect review passes (land.specs). " : ""}${live}. Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.</p>`];
   if (runs === null) parts.push(html`<p class="muted">Auto-land is not set up here: turn on <code>features.auto_land</code> and add <code>.github/workflows/factory-land.yml</code> (<code>init --feature auto_land</code>). Below is what it would see.</p>`);
   parts.push(html`<h3>In the lander</h3>`);
   parts.push(v.landing
     ? table([row(html`<span class="st-in_progress">landing</span>`, v.landing, html`${v.landing.why} · <a href="${v.active.html_url}" target="_blank" rel="noopener">run</a>`)], "Now")
-    : html`<p class="muted">${v.active ? "A land run is in progress with nothing ready: it ends without merging." : "Nothing is landing now."}</p>`);
+    : html`<p class="muted">${v.active ? html`A <a href="${v.active.html_url}" target="_blank" rel="noopener">land run</a> is in progress with nothing ready: it ends without merging.` : "Nothing is landing now."}</p>`);
   parts.push(html`<h3>Queue (next into the lander, oldest first)</h3>`);
   parts.push(v.queue.length ? table(v.queue.map((p, i) => row(String(i + 1), p, p.why)), "#") : html`<p class="muted">No PR is ready.</p>`);
-  parts.push(html`<h3>Waiting for checks or the AI review</h3>`);
+  parts.push(html`<h3>Waiting for checks or a review</h3>`);
   parts.push(v.waiting.length ? table(v.waiting.map((p) => row(html`<span class="st-queued">waiting</span>`, p, p.known ? p.why : "check states need a token")), "State") : html`<p class="muted">None.</p>`);
   parts.push(html`<h3>Blocked (a person or a fix is needed)</h3>`);
   parts.push(v.blocked.length ? table(v.blocked.map((p) => row(html`<span class="st-failure">blocked</span>`, p, p.why)), "State") : html`<p class="muted">None.</p>`);
   parts.push(html`<h3>In build (they join the queue when their PR opens)</h3>`);
   parts.push(building.length ? html`<ul class="plain">${building.map((i) => html`<li><a href="${i.html_url}" target="_blank" rel="noopener">#${i.number}</a> ${i.title}</li>`)}</ul>` : html`<p class="muted">None.</p>`);
   parts.push(html`<h3>Recently landed</h3>`);
-  parts.push(landed.length ? html`<ul class="plain">${landed.map((p) => html`<li>${prLink("build", p)} ${usOf({ number: p.number })} <span class="muted">${age(p.merged_at)} ago</span></li>`)}</ul>` : html`<p class="muted">None yet.</p>`);
+  parts.push(recent.length ? html`<ul class="plain">${recent.map((p) => html`<li>${prLink(kindOf(p), p.link)} ${usOf(p)} <span class="muted">${age(p.mergedAt)} ago</span></li>`)}</ul>` : html`<p class="muted">None yet.</p>`);
   put("lander-body", parts);
 }
+
+// Live refresh: only with a token, while the section is on screen and the tab is visible.
+function landerTick() {
+  if (!lander.visible || document.hidden || !getToken() || !state.repo || state.repo !== project.repo) return;
+  if (Date.now() - lander.at < LANDER_MS - 500) return;
+  renderLander().catch(() => {});
+}
+new IntersectionObserver((entries) => {
+  lander.visible = entries.some((e) => e.isIntersecting);
+  landerTick();
+}).observe(document.getElementById("lander"));
+setInterval(landerTick, LANDER_MS);
+document.addEventListener("visibilitychange", landerTick);
 
 // ---------- runs ----------
 
