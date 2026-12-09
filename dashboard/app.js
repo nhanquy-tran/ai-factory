@@ -252,7 +252,7 @@ async function load() {
     renderAll();
     setInfo(repo, { locked: false, reason: "", counts: P.projectCounts(state.issues, state.pulls), spend: P.spendSince(state.metrics, Date.now() - WEEK_MS), spendKnown: true, at: Date.now() });
     $("status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-    await renderSpecs();
+    await Promise.all([renderSpecs(), renderLander()]);
   } catch (e) {
     if (stale()) return;
     snapshots.delete(repo);
@@ -284,6 +284,7 @@ function restoreSnapshot(repo) {
   renderAll();
   $("status").textContent = `Updated ${new Date(snap.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   renderSpecs().catch((e) => showBanner(`Could not load: ${e.message}`));
+  renderLander().catch((e) => showBanner(`Could not load the lander: ${e.message}`));
   return true;
 }
 
@@ -435,6 +436,67 @@ function specRow({ pr, folder, issueNo, where, progress }) {
     <td class="muted">${where}</td>
     <td>${canMerge ? html`<button class="small primary" data-act="merge" data-n="${pr.number}">Merge</button>` : ""}</td>
   </tr>`;
+}
+
+// ---------- lander ----------
+
+// Without a token the check states cost two calls per open factory PR out of 60 an hour, so only a few are read.
+const LANDER_FREE_PRS = 4;
+
+async function renderLander() {
+  const repo = project.repo;
+  const runs = await gh(`/repos/${repo}/actions/workflows/factory-land.yml/runs?per_page=20`)
+    .then((r) => r.workflow_runs.filter((x) => x.conclusion !== "skipped"))
+    .catch((e) => (e.status === 404 ? null : Promise.reject(e)));
+  const open = state.pulls.filter((p) => p.state === "open" && p.head.ref.startsWith("factory/"));
+  const deep = !!getToken() || open.length <= LANDER_FREE_PRS;
+  const prs = await Promise.all(open.map(async (p) => {
+    const [status, checkRuns] = deep ? await Promise.all([
+      gh(`/repos/${repo}/commits/${p.head.sha}/status`).then((r) => r.statuses).catch(() => []),
+      gh(`/repos/${repo}/commits/${p.head.sha}/check-runs?per_page=100`).then((r) => r.check_runs).catch(() => []),
+    ]) : [[], []];
+    return { number: p.number, headRefName: p.head.ref, draft: p.draft, labels: p.labels, checks: LanderCore.checksOf(status, checkRuns), pr: p, known: deep };
+  }));
+  if (repo !== project.repo) return;
+  const v = LanderCore.landerView(prs, runs || []);
+  const building = state.issues.filter((i) => i.state === "open" && i.labels.some((l) => l.name === "in-progress"));
+  const landed = state.pulls.filter((p) => p.merged_at && p.head.ref.startsWith("factory/"))
+    .sort((a, b) => Date.parse(b.merged_at) - Date.parse(a.merged_at)).slice(0, 5);
+
+  const lastText = v.last ? `${v.last.conclusion} ${age(v.last.updated_at)} ago` : "none yet";
+  put("lander-tiles", runs === null ? "" : [
+    tile(v.active ? "Landing" : "Idle", v.active ? html`run started ${age(v.active.run_started_at || v.active.created_at)} ago` : `last run: ${lastText}`),
+    tile(String(v.queue.length + (v.landing ? 1 : 0)), "ready for the lander"),
+    tile(String(v.waiting.length), "waiting for checks or review"),
+    tile(String(v.blocked.length), "blocked"),
+  ]);
+
+  const usOf = (p) => {
+    const issue = state.byNumber.get(issueOf(p.number));
+    return issue ? html`<a href="${issue.html_url}" target="_blank" rel="noopener">#${issue.number}</a> ${issue.title}` : "";
+  };
+  const table = (rows, first) => html`<div class="table-wrap"><table>
+    <thead><tr><th>${first}</th><th>PR</th><th>User story</th><th>Why</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+  const row = (cell, p, why) => html`<tr><td>${cell}</td><td>${prLink("build", p.pr)}</td><td class="wrap">${usOf(p)}</td><td class="wrap muted">${why}</td></tr>`;
+
+  const parts = [];
+  if (runs === null) parts.push(html`<p class="muted">Auto-land is not set up here: turn on <code>features.auto_land</code> and add <code>.github/workflows/factory-land.yml</code> (<code>init --feature auto_land</code>). Below is what it would see.</p>`);
+  parts.push(html`<h3>In the lander</h3>`);
+  parts.push(v.landing
+    ? table([row(html`<span class="st-in_progress">landing</span>`, v.landing, html`${v.landing.why} · <a href="${v.active.html_url}" target="_blank" rel="noopener">run</a>`)], "Now")
+    : html`<p class="muted">${v.active ? "A land run is in progress with nothing ready: it ends without merging." : "Nothing is landing now."}</p>`);
+  parts.push(html`<h3>Queue (next into the lander, oldest first)</h3>`);
+  parts.push(v.queue.length ? table(v.queue.map((p, i) => row(String(i + 1), p, p.why)), "#") : html`<p class="muted">No PR is ready.</p>`);
+  parts.push(html`<h3>Waiting for checks or the AI review</h3>`);
+  parts.push(v.waiting.length ? table(v.waiting.map((p) => row(html`<span class="st-queued">waiting</span>`, p, p.known ? p.why : "check states need a token")), "State") : html`<p class="muted">None.</p>`);
+  parts.push(html`<h3>Blocked (a person or a fix is needed)</h3>`);
+  parts.push(v.blocked.length ? table(v.blocked.map((p) => row(html`<span class="st-failure">blocked</span>`, p, p.why)), "State") : html`<p class="muted">None.</p>`);
+  parts.push(html`<h3>In build (they join the queue when their PR opens)</h3>`);
+  parts.push(building.length ? html`<ul class="plain">${building.map((i) => html`<li><a href="${i.html_url}" target="_blank" rel="noopener">#${i.number}</a> ${i.title}</li>`)}</ul>` : html`<p class="muted">None.</p>`);
+  parts.push(html`<h3>Recently landed</h3>`);
+  parts.push(landed.length ? html`<ul class="plain">${landed.map((p) => html`<li>${prLink("build", p)} ${usOf({ number: p.number })} <span class="muted">${age(p.merged_at)} ago</span></li>`)}</ul>` : html`<p class="muted">None yet.</p>`);
+  put("lander-body", parts);
 }
 
 // ---------- runs ----------
@@ -1553,14 +1615,14 @@ function resetView() {
   project.sets = P.workflowSets([]);
   project.setsReady = false;
   const loading = sectionNote(`Loading ${project.repo}…`);
-  for (const id of ["board-cols", "specs-body", "runs-body", "cost-issues", "health-issues"]) put(id, loading);
+  for (const id of ["board-cols", "lander-tiles", "lander-body", "specs-body", "runs-body", "cost-issues", "health-issues"]) put(id, loading);
   for (const id of ["agent-time", "cost-tiles", "health-tiles"]) put(id, "");
   renderWorkflow();
 }
 
 function renderLocked(reason) {
   const note = sectionNote(`🔒 ${projectName(project.repo)}: ${reason}.`);
-  for (const id of ["board-cols", "specs-body", "runs-body", "cost-issues", "health-issues", "workflow-flow"]) put(id, note);
+  for (const id of ["board-cols", "lander-tiles", "lander-body", "specs-body", "runs-body", "cost-issues", "health-issues", "workflow-flow"]) put(id, note);
   put("workflow-filter", "");
   put("workflow-detail", "");
 }
