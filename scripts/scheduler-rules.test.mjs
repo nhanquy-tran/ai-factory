@@ -154,3 +154,16 @@ describe("onClaude", () => {
     expect(onClaude({ risky: false, buildProvider: "anthropic", highProvider: "" })).toBe(true);
   });
 });
+
+describe("plan without a change folder", () => {
+  it("never starts an issue whose change was not found, and still starts the others", () => {
+    const ready = [
+      { number: 3, name: null, deps: [], touches: [], lane: "shared" },
+      { number: 5, name: "us-0101-web-shell", deps: [], touches: ["apps/web/src"], lane: "web" },
+    ];
+    const d = plan({ ready, busy: [], isDone: () => true, maxParallel: 6, webLanes: 3, sharedLanes: 2 });
+    expect(d[0]).toMatchObject({ number: 3, start: false, note: expect.stringContaining("no OpenSpec change found") });
+    expect(d[1]).toMatchObject({ number: 5, start: true });
+  });
+});
+

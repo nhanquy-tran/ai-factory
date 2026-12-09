@@ -64,7 +64,9 @@ export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, share
     const clash = issue.touches.filter((t) => taken.has(t));
     let start = false;
     let note;
-    if (waiting.length) note = `waits for ${waiting.map((d) => `#${d}`).join(", ")} to be merged`;
+    // `name: null` means no change folder was found: its deps, Touches and lane are unknown, so it never starts blind.
+    if (issue.name === null) note = 'waits: no OpenSpec change found (a "spec: ... (#N)" commit or "Implements #N" in a proposal)';
+    else if (waiting.length) note = `waits for ${waiting.map((d) => `#${d}`).join(", ")} to be merged`;
     else if (clash.length) note = `waits: ${clash.join(", ")} is being changed by another build`;
     else if (issue.claude && claudePausedUntil) note = `queued: Claude usage limit until ${new Date(claudePausedUntil * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
     else if (running >= maxParallel) note = "queued: parallel limit";
