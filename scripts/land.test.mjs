@@ -161,7 +161,9 @@ describe("landCandidates", () => {
       pr(10, { statusCheckRollup: [{ __typename: "CheckRun", name: "ci", status: "IN_PROGRESS", conclusion: null }] }),
       pr(11, { statusCheckRollup: [{ __typename: "StatusContext", context: "factory/review", state: "FAILURE" }] }),
       pr(12, { statusCheckRollup: [] }),
+      pr(13, { statusCheckRollup: [{ __typename: "CheckRun", name: "ci", status: "IN_PROGRESS", conclusion: null }, { __typename: "StatusContext", context: "factory/review", state: "SUCCESS" }] }),
+      pr(14, { statusCheckRollup: [{ __typename: "CheckRun", name: "ci", status: "COMPLETED", conclusion: "FAILURE" }, { __typename: "StatusContext", context: "factory/review", state: "SUCCESS" }] }),
     ];
-    expect(landCandidates(prs)).toEqual([3, 9]);
+    expect(landCandidates(prs)).toEqual([3, 9, 13]);
   });
 });
