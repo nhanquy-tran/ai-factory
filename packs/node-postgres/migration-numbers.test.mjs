@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { next, numberFindings } from "./migration-numbers.mjs";
+import { mainDuplicates, next, numberFindings } from "./migration-numbers.mjs";
 
 const main = ["packages/db/migrations/0001_extensions.sql", "packages/db/migrations/0002_workspaces.sql"];
 
@@ -29,5 +29,18 @@ describe("numberFindings", () => {
   it("pads the next number", () => {
     expect(next("0009")).toBe("0010");
     expect(next("0000")).toBe("0001");
+  });
+});
+
+describe("a number used twice on main", () => {
+  const main = ["0033_a.sql", "0034_memory_facts_move.sql", "0034_proposals.sql"];
+  it("does not fail a PR that adds no migration or a correctly numbered one (mycrm #237, #247)", () => {
+    expect(numberFindings({ all: main, main, added: [] })).toEqual([]);
+    expect(numberFindings({ all: [...main, "0035_x.sql"], main, added: ["0035_x.sql"] })).toEqual([]);
+    expect(mainDuplicates(main)).toEqual(["0034"]);
+  });
+
+  it("still fails a new file that takes a used number", () => {
+    expect(numberFindings({ all: [...main, "0034_y.sql"], main, added: ["0034_y.sql"] })).toContain("number 0034 is used twice");
   });
 });

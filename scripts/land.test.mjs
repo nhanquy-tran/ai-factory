@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checksState, land, missingChecks, requiredChecks, runsState, landCandidates } from "./land.mjs";
+import { checksState, land, migrationClash, missingChecks, requiredChecks, runsState, landCandidates } from "./land.mjs";
 
 const run = (status, conclusion) => ({ __typename: "CheckRun", status, conclusion });
 
@@ -180,5 +180,27 @@ describe("landCandidates", () => {
     ];
     expect(landCandidates(prs)).toEqual([3]);
     expect(landCandidates(prs, { specs: true })).toEqual([3, 20, 24]);
+  });
+});
+
+describe("land and migration numbers", () => {
+  it("does not merge a PR whose migration number main took after its checks ran (mycrm #236, #244)", async () => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args.join(" "));
+      if (args[0] === "api" && args[1].includes("/contents/")) return JSON.stringify([{ path: "db/0033_a.sql" }, { path: "db/0034_memory.sql" }]);
+      if (args[0] === "api") return JSON.stringify({ workflow_runs: [] });
+      if (args.includes("files")) return JSON.stringify({ files: [{ path: "db/0034_proposals.sql" }, { path: "src/a.ts" }] });
+      return JSON.stringify({ state: "OPEN", isDraft: false, headRefName: "factory/2", baseRefName: "main", labels: [], headRefOid: "bbb2222", mergeStateStatus: "CLEAN", statusCheckRollup: green });
+    };
+    const r = await land(7, { repo: "o/r", gh, sleep: async () => {}, log: () => {}, migrations: "db" });
+    expect(r.ok).toBe(false);
+    expect(r.why).toContain("0034_proposals.sql -> 0035_proposals.sql");
+    expect(calls.some((c) => c.startsWith("pr merge"))).toBe(false);
+  });
+
+  it("merges when the PR's migrations are still above main's", () => {
+    const gh = (args) => (args.includes("files") ? JSON.stringify({ files: [{ path: "db/0035_x.sql" }] }) : JSON.stringify([{ path: "db/0034_a.sql" }]));
+    expect(migrationClash({ repo: "o/r", gh, pr: 7, dir: "db" })).toEqual([]);
   });
 });
