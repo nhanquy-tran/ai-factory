@@ -18,6 +18,11 @@ jobs:
   land:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # On the job, not the caller's workflow: there, every skipped run (one per label change) replaced the pending
+    # real run (mycrm, 9 Dec).
+    concurrency:
+      group: factory-land
+      cancel-in-progress: false
     env:
       GH_TOKEN: ${{ secrets.FACTORY_TOKEN || github.token }}
       HAS_PAT: ${{ secrets.FACTORY_TOKEN != '' }}

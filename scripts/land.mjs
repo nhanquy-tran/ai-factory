@@ -56,14 +56,19 @@ export function requiredChecks({ labels = [], headRefName = "" }, require = []) 
 
 // Labels that mean a reviewer or a gate said no; they stop land whatever the checks say.
 export const BLOCKING_LABELS = ["architect-changes-needed", "review-changes-needed", "needs-human"];
-// Factory build PRs auto-land may merge, oldest first: not draft, no hold label, every check finished green.
+// Factory build PRs auto-land may merge, oldest first: not draft, no hold label, and every check finished green,
+// or a passed AI review with the other checks still running (the review often ends before CI; land waits for them).
 // Spec PRs stay with a person: merging a spec is the approval of what gets built.
 export const HOLD_LABELS = [...BLOCKING_LABELS, "on-hold"];
 export function landCandidates(prs = []) {
   return prs
     .filter((p) => p.headRefName?.startsWith("factory/") && !p.isDraft)
     .filter((p) => !(p.labels ?? []).some((l) => HOLD_LABELS.includes(l.name ?? l)))
-    .filter((p) => checksState(p.statusCheckRollup) === "pass")
+    .filter((p) => {
+      const state = checksState(p.statusCheckRollup);
+      const reviewed = (p.statusCheckRollup ?? []).some((c) => c.context === "factory/review" && c.state === "SUCCESS");
+      return state === "pass" || (state === "pending" && reviewed);
+    })
     .map((p) => p.number)
     .sort((a, b) => a - b);
 }
