@@ -54,7 +54,7 @@ export const DEFAULTS = {
   // android-compose pack privacy gate: modules allowed to hold network code, and whether src/main may log.
   android: { network_modules: [], no_logging: false },
   // node-postgres pack: the tenant column every table needs (empty skips that check; RLS and a policy stay required).
-  postgres: { tenant_column: "workspace_id" },
+  postgres: { tenant_column: "workspace_id", image: "pgvector/pgvector:pg17", migrate: "" },
   // Module boundaries (scripts/module-check.mjs): capability folders under `roots` (one `*` segment allowed) are
   // imported only through their index; `aliases` maps import prefixes to repo paths; `owners` makes every table
   // name its owner capability and lets only that capability write it. Off while roots is empty.
@@ -198,6 +198,8 @@ export function loadConfig(raw) {
   for (const k of ["setup", "storage_state", "ignore_console"]) if (typeof pr[k] !== "string") problems.push(`product.${k} must be a string`);
   if (config.features.product_check && !pr.services.length) problems.push("features.product_check needs product.services (the compose services to start)");
   if (typeof config.modules.owners !== "boolean") problems.push("modules.owners must be true or false");
+  if (typeof config.postgres.image !== "string" || !/^[\w./:@-]+$/.test(config.postgres.image)) problems.push("postgres.image must be a Docker image, e.g. pgvector/pgvector:pg17");
+  if (typeof config.postgres.migrate !== "string") problems.push('postgres.migrate must be a command, e.g. "npm run db:migrate"');
   if (typeof config.postgres.tenant_column !== "string" || !/^([a-z_][a-z0-9_]*)?$/.test(config.postgres.tenant_column)) {
     problems.push("postgres.tenant_column must be a lower-case column name such as workspace_id, or empty");
   }
@@ -282,6 +284,7 @@ export function envLines(config, repoName = "") {
     FC_ANDROID_NETWORK_MODULES: list(c.android.network_modules),
     FC_ANDROID_NO_LOGGING: onOff(c.android.no_logging),
     FC_TENANT_COLUMN: c.postgres.tenant_column,
+    FC_PG_MIGRATE: c.postgres.migrate,
     FC_MODULE_ROOTS: list(c.modules.roots),
     FC_MODULE_ALIASES: JSON.stringify(c.modules.aliases),
     FC_MODULE_OWNERS: onOff(c.modules.owners),

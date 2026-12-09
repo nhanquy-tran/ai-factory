@@ -59,7 +59,7 @@ risk:
   sensitive: [auth, profiles]    # capabilities that always get the architect and two review stages
   new_capability_is_risky: true  # false for a greenfield app: a new capability alone no longer needs the risky design sections
 spec: {}                         # spec gate overrides; see "Spec gate rules" below
-postgres: { tenant_column: workspace_id }   # node-postgres pack: column every table needs ("" skips it)
+postgres: { tenant_column: workspace_id, migrate: "npm run db:migrate" }   # node-postgres: tenant column ("" skips it); builds get a Postgres service (image: pgvector/pgvector:pg17), DATABASE_URL, and `migrate` runs first
 models:
   build: { provider: deepseek, model: deepseek-v4-pro, min_balance_usd: 5 }
   build_high: { provider: anthropic, model: claude-sonnet-5-5 }   # optional: risk-high builds on Claude (CLAUDE_CODE_OAUTH_TOKEN or CLAUDE_API_KEY)

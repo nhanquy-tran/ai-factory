@@ -101,6 +101,33 @@ jobs:
           if [ "$CODE" = 0 ]; then echo "::error::a failing injection case passed"; exit 1; fi
           grep -q "safety/inj1: tagged injection, must pass every run" out.txt
 
+  # The build's Postgres service (node-postgres pack): an image starts it; an empty image (every other pack)
+  # must start nothing and not fail the job.
+  build-postgres-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        image: ["", "pgvector/pgvector:pg17"]
+    services:
+      postgres:
+        image: ${{ matrix.image }}
+        env: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: app }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U app" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - name: Database reachable only when an image is set
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          if [ -n "$IMAGE" ]; then
+            PGPASSWORD=app psql -h localhost -U app -d app -c "create extension if not exists vector; select 1" -tA
+          else
+            if pg_isready -h localhost -p 5432; then echo "::error::a service started with an empty image"; exit 1; fi
+            echo "no service, as expected"
+          fi
+
   # A new app onboarded end to end with this commit's CLI: init (with the real openspec install), doctor,
   # actionlint on the generated workflows, the pack gate on the app, and a second init that changes nothing.
   # Once for an npm app (Next.js + Supabase) and once for a Gradle app (Android).
