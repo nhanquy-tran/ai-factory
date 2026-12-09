@@ -195,6 +195,15 @@ jobs:
           git checkout -b "factory/${ISSUE}"
           gh issue edit "$ISSUE" --remove-label ready --remove-label build-now --add-label in-progress
 
+      - name: Scenarios to test
+        id: scenarios
+        run: |
+          {
+            echo "list<<FC_EOF"
+            node .factory/core/scripts/factory-eval.mjs scenarios "${{ steps.change.outputs.name }}" || true
+            echo "FC_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Test writer agent
         id: test_writer
         timeout-minutes: ${{ fromJSON(env.FC_TIMEOUT_TEST_WRITER || '15') }}
@@ -210,6 +219,8 @@ jobs:
           prompt: |
             Follow these files exactly, in this order: ${{ steps.prompts.outputs.test_writer }}. Factory mode: ${{ env.MODE }}.
             OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.${{ env.FC_AGENT_COMMANDS && format(' {0}', env.FC_AGENT_COMMANDS) || '' }}
+            Each of these scenarios needs a visible test whose title is the scenario title, MODIFIED requirements of other capabilities included (capability: title):
+            ${{ steps.scenarios.outputs.list }}
           claude_args: |
             --model ${{ env.MODEL }}
             --permission-mode default
@@ -255,6 +266,68 @@ jobs:
           else
             echo "result=fail (no acceptance tests written)" >> "$GITHUB_OUTPUT"; echo "count=0" >> "$GITHUB_OUTPUT"
           fi
+
+      # One or two scenarios without a test with their title are usually a near-miss title or a MODIFIED scenario of
+      # another capability (mycrm #250, #263): ask the test writer once more for just those, before the red check.
+      - name: "Eval: scenario coverage before commit"
+        id: precoverage
+        continue-on-error: true
+        run: |
+          mapfile -t FILES < <(git status --porcelain --untracked-files=all | sed -E 's/^.. //; s/.* -> //' | grep -E "$FC_TEST_PATTERN" || true)
+          node .factory/core/scripts/factory-eval.mjs coverage "${{ steps.change.outputs.name }}" "${FILES[@]}" > /tmp/precoverage.md
+          {
+            echo "missing_list<<FC_EOF"
+            sed -n 's/^- missing: /- /p' /tmp/precoverage.md
+            echo "FC_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Test writer retry
+        id: test_writer_retry
+        if: >-
+          steps.precoverage.outputs.missing != '' && fromJSON(steps.precoverage.outputs.missing) > 0 &&
+          fromJSON(steps.precoverage.outputs.missing) <= fromJSON(env.FC_TEST_RETRY_MAX || '2')
+        timeout-minutes: ${{ fromJSON(env.FC_TIMEOUT_TEST_WRITER || '15') }}
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ""
+        with:
+          anthropic_api_key: ${{ env.PROVIDER != 'anthropic' && secrets.DEEPSEEK_API_KEY || (secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && secrets.CLAUDE_API_KEY || '') }}
+          claude_code_oauth_token: ${{ env.PROVIDER == 'anthropic' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          allowed_bots: github-actions
+          github_token: ${{ github.token }}
+          prompt: |
+            Follow these files exactly, in this order: ${{ steps.prompts.outputs.test_writer }}. Factory mode: light.
+            OpenSpec change: ${{ steps.change.outputs.name }}. Issue: #${{ matrix.issue }}.${{ env.FC_AGENT_COMMANDS && format(' {0}', env.FC_AGENT_COMMANDS) || '' }}
+            The tests are already written, but these scenarios have no visible test whose title is the scenario title:
+            ${{ steps.precoverage.outputs.missing_list }}
+            Write only these tests: one each, titled exactly as above, proving every THEN step of the scenario. If an existing test
+            covers one under another title, rename it to the scenario title and add what it does not prove. Change nothing else and
+            write no acceptance tests.
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --permission-mode default
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(cd:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(grep:*),Bash(find:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(npx eslint:*),Bash(npm run:*),Bash(npm test:*),Bash(ls:*),Bash(mkdir:*),Bash(git status:*),Bash(git rm:*)${{ env.FC_TOOLS_EXTRA }}"
+            --disallowedTools "Edit(.factory/**),Write(.factory/**)"
+
+      - name: Transcript (test-writer retry)
+        if: always() && steps.test_writer_retry.outputs.execution_file != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcript-${{ matrix.issue }}-test-writer-retry
+          path: ${{ steps.test_writer_retry.outputs.execution_file }}
+          retention-days: 30
+
+      - name: Metrics (test-writer retry)
+        if: always() && steps.test_writer_retry.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          EXEC_FILE: ${{ steps.test_writer_retry.outputs.execution_file }}
+        run: |
+          bash .factory/core/scripts/post-metrics.sh test-writer "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+          # The developer never sees acceptance tests, even if the retry wrote some.
+          if [ "$MODE" = "full" ]; then rm -rf "$FC_ACCEPTANCE_DIR/${{ steps.change.outputs.name }}"; fi
 
       - name: Commit tests
         id: tests

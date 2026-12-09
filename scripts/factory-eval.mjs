@@ -2,6 +2,7 @@
 // Deterministic eval gates for the factory (the checker is not the producer).
 //   node factory-eval.mjs spec <change>                 structure of an OpenSpec change
 //   node factory-eval.mjs coverage <change> <tests...>  every scenario has a test with its title
+//   node factory-eval.mjs scenarios <change>            the scenario titles that need a test in this change
 // Prints a markdown details block and writes `result` and `summary` to $GITHUB_OUTPUT when set.
 import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -17,7 +18,7 @@ if (loaded.warning) console.error(loaded.warning);
 
 const [mode, change, ...rest] = process.argv.slice(2);
 if (!mode || !change) {
-  console.error("usage: factory-eval.mjs spec|coverage <change> [test files...]");
+  console.error("usage: factory-eval.mjs spec|coverage|scenarios <change> [test files...]");
   process.exit(2);
 }
 const dir = join("openspec", "changes", change);
@@ -184,9 +185,21 @@ function evalCoverage(testFiles) {
   const missing = scenarios.filter((s) => !covered(s));
   const ok = scenarios.length > 0 && missing.length === 0;
   const summary = `${scenarios.length - missing.length}/${scenarios.length} scenarios have a test with their title`;
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `missing=${missing.length}\n`);
   finish(ok, summary, missing.length ? missing.map((s) => `- missing: ${s}`) : ["- all scenarios covered"]);
 }
 
+// The scenarios the test writer must cover, by capability: unchanged restated ones already have their test.
+// MODIFIED requirements carried in from another capability were the usual miss (mycrm #263).
+function listScenarios() {
+  for (const f of specFiles()) {
+    const unchanged = unchangedScenarios(f);
+    const cap = f.split(/[\\/]/).at(-2);
+    for (const r of parseSpec(readText(f))) for (const s of r.scenarios) if (!unchanged.has(s.title)) console.log(`- ${cap}: ${s.title}`);
+  }
+}
+
 if (mode === "spec") evalSpec();
+else if (mode === "scenarios") listScenarios();
 else if (mode === "coverage") evalCoverage(rest);
 else { console.error(`unknown mode ${mode}`); process.exit(2); }

@@ -53,6 +53,7 @@ tests:                           # how the build runs the test writer's tests; t
   acceptance_dir: acceptance     # hidden acceptance tests (full mode) go in <dir>/<change>/
   acceptance_glob: "*.test.ts"
   no_run: "No test files found|SyntaxError|Transform failed"   # output meaning the tests did not run at all
+  retry_missing: 2               # up to this many scenarios without a test with their title: one more test-writer run (0: off)
 tools:
   allow: []                      # extra allowlist entries for the build agents, e.g. ["Bash(./gradlew:*)"]
 risk:

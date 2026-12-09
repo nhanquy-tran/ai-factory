@@ -27,6 +27,8 @@ export const DEFAULTS = {
     acceptance_dir: "acceptance",
     acceptance_glob: "*.test.ts",
     no_run: "No test files found|SyntaxError|Transform failed",
+    // Up to this many scenarios without a test with their title get one more test-writer run (0: off).
+    retry_missing: 2,
   },
   // Extra Bash allowlist entries for the agents, e.g. Bash(./gradlew:*).
   tools: { allow: [] },
@@ -160,6 +162,7 @@ export function loadConfig(raw) {
   for (const k of ["run", "pattern", "acceptance_dir", "acceptance_glob", "no_run"]) {
     if (typeof config.tests[k] !== "string" || /[\n\r]/.test(config.tests[k])) problems.push(`tests.${k} must be one line of text`);
   }
+  if (!Number.isInteger(config.tests.retry_missing) || config.tests.retry_missing < 0) problems.push("tests.retry_missing must be a whole number, 0 or more");
   if (!config.tests.run) problems.push("tests.run is empty: the red and green gates cannot run the tests");
   else if (/[,"]/.test(config.tests.run)) problems.push("tests.run must not contain commas or double quotes (it goes into the agents' allowlist)");
   for (const k of ["pattern", "no_run"]) {
@@ -286,6 +289,7 @@ export function envLines(config, repoName = "") {
     FC_ACCEPTANCE_DIR: c.tests.acceptance_dir,
     FC_ACCEPTANCE_GLOB: c.tests.acceptance_glob,
     FC_TEST_NO_RUN: c.tests.no_run,
+    FC_TEST_RETRY_MAX: String(c.tests.retry_missing),
     FC_TRACE_ID: c.traceability.id,
     FC_ANDROID_NETWORK_MODULES: list(c.android.network_modules),
     FC_ANDROID_NO_LOGGING: onOff(c.android.no_logging),
