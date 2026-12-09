@@ -215,11 +215,16 @@ export function main(argv, root = process.cwd()) {
   return cmd && cmd !== "help" ? 2 : 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// The exit code of a command, awaited: some commands (land) finish asynchronously. Both entry points use it.
+export async function run(argv, root = process.cwd()) {
   try {
-    process.exit(await main(process.argv.slice(2), resolve(process.cwd())));
+    return await main(argv, root);
   } catch (e) {
     console.error(`error: ${e.message}`);
-    process.exit(2);
+    return 2;
   }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  process.exit(await run(process.argv.slice(2), resolve(process.cwd())));
 }

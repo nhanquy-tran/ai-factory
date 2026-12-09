@@ -55,3 +55,24 @@ describe("main", () => {
     expect(() => main(["init", "--feature", "teleport"], root)).toThrow(/unknown feature teleport/);
   });
 });
+
+describe("run (the npx entry point)", () => {
+  it("awaits a command that finishes later, so process.exit gets a number", async () => {
+    vi.resetModules();
+    vi.doMock("./land.mjs", () => ({ land: async () => ({ ok: true, why: "PR #5 merged at abc1234" }) }));
+    const { run } = await import("./cli.mjs");
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await expect(run(["land", "5", "--repo", "o/r"])).resolves.toBe(0);
+    expect(log).toHaveBeenCalledWith("PR #5 merged at abc1234");
+    log.mockRestore();
+    vi.doUnmock("./land.mjs");
+  });
+
+  it("turns a thrown usage error into exit code 2", async () => {
+    const { run } = await import("./cli.mjs");
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(run(["land"])).resolves.toBe(2);
+    err.mockRestore();
+  });
+});
+
