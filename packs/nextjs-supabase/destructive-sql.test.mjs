@@ -39,6 +39,21 @@ describe("destructiveStatements", () => {
     expect(destructiveStatements("do $$ begin raise notice 'ok'; end $$;")).toEqual([]);
   });
 
+  it("skips privilege and trigger statements that name truncate or delete, keeping real ones (mycrm 0007_audit_log)", () => {
+    const sql = [
+      "revoke update, delete, truncate on audit_events from public, mycrm_app;",
+      "grant select, insert, delete, truncate on t to app;",
+      "create trigger audit_events_no_truncate before truncate on audit_events for each statement execute function audit_events_refuse_change();",
+      "create or replace trigger no_delete before update or delete on audit_events for each row execute function audit_events_refuse_change();",
+      "create policy p on t for delete using (true);",
+    ].join("\n");
+    expect(destructiveStatements(sql)).toEqual([]);
+    expect(destructiveStatements("do $$ begin revoke truncate on t from app; end $$;")).toEqual([]);
+    expect(destructiveStatements("truncate table audit_events;")).toHaveLength(1);
+    expect(destructiveStatements("TRUNCATE ONLY a, b CASCADE;")).toHaveLength(1);
+    expect(destructiveStatements("with old as (select id from t) delete from t using old where t.id = old.id;")).toHaveLength(1);
+  });
+
   it("returns the matched statement text", () => {
     expect(destructiveStatements("select 1;\nDELETE FROM t where a = 1;")).toEqual(["DELETE FROM t where a = 1"]);
   });
