@@ -41,7 +41,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FACTORY_REF: ${{ inputs.factory_ref }}
           PR: ${{ inputs.pr }}
-          FORCE: ${{ inputs.clear_rereview }}
+          # The re-review label or a re-run of the workflow reviews again (mycrm #277: a re-run skipped).
+          FORCE: ${{ inputs.clear_rereview || github.run_attempt != '1' }}
         run: |
           git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory "$RUNNER_TEMP/core"
           git fetch -q origin main "+refs/pull/$PR/head:refs/remotes/pr/head"
