@@ -89,13 +89,16 @@ jobs:
         working-directory: ${{ runner.temp }}/app
         env: { REPORT: "off", MODE: live, FC_EVAL_NIGHTLY_RUNS: "3", FC_EVAL_COMMAND: "node evals/run.mjs", FC_EVAL_MUST_PASS_TAGS: injection, FC_EVAL_SUITES: '{"extraction":0.9}' }
         run: |
-          bash "$GITHUB_WORKSPACE/scripts/eval-check.sh" | tee out.txt
-          grep -q "mode live runs 3" out.txt
+          CODE=0; bash "$GITHUB_WORKSPACE/scripts/eval-check.sh" > out.txt || CODE=$?
+          cat out.txt
+          [ "$CODE" = 0 ] && grep -q "mode live runs 3" out.txt
       - name: A failing injection case blocks
         working-directory: ${{ runner.temp }}/app
         env: { REPORT: "off", MODE: live, FC_EVAL_NIGHTLY_RUNS: "3", FC_EVAL_COMMAND: "FAIL_INJECTION=1 node evals/run.mjs", FC_EVAL_MUST_PASS_TAGS: injection }
         run: |
-          if bash "$GITHUB_WORKSPACE/scripts/eval-check.sh" | tee out.txt; then echo "::error::a failing injection case passed"; exit 1; fi
+          CODE=0; bash "$GITHUB_WORKSPACE/scripts/eval-check.sh" > out.txt || CODE=$?
+          cat out.txt
+          if [ "$CODE" = 0 ]; then echo "::error::a failing injection case passed"; exit 1; fi
           grep -q "safety/inj1: tagged injection, must pass every run" out.txt
 
   # A new app onboarded end to end with this commit's CLI: init (with the real openspec install), doctor,
