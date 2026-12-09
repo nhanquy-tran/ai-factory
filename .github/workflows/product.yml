@@ -1,0 +1,50 @@
+name: product
+
+# Reusable product check (features.product_check, decision 0013): the app's docker compose stack, its setup
+# command, then every page in `product.pages` opened in Chromium with a screenshot. Runs nightly and by hand on
+# main (an issue while it fails), and on PRs that are risk-high or touch `product.ui_paths` (one PR comment).
+# The build dispatches it for factory PRs, whose workflow-token pushes start no workflows themselves.
+
+on:
+  workflow_call:
+    inputs:
+      factory_ref: { type: string, default: v1 }
+      pr: { type: string, default: "" }
+
+jobs:
+  product:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.pr != '' && format('refs/pull/{0}/head', inputs.pr) || '' }}
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          # Config from main: a PR must not change the check it is judged by.
+          BASE_REF=main bash .factory/core/scripts/base-config.sh "$RUNNER_TEMP/factory-config.yml"
+          yq -o=json '.' "$RUNNER_TEMP/factory-config.yml" > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Product check
+        id: check
+        if: env.FC_PRODUCT_CHECK == 'on'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          OUT: product-check
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash .factory/core/scripts/product-check.sh
+      - name: Off
+        if: env.FC_PRODUCT_CHECK != 'on'
+        run: echo "features.product_check is off in .factory/config.yml on main" >> "$GITHUB_STEP_SUMMARY"
+      - name: Screenshots and logs
+        if: always() && env.FC_PRODUCT_CHECK == 'on' && hashFiles('product-check/results.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: product-check
+          path: product-check/
+          retention-days: 14

@@ -71,6 +71,7 @@ describe("loadConfig", () => {
       docs_job: false,
       architecture_check: false,
       claude_fixer: false,
+      product_check: false,
     });
   });
 
@@ -283,6 +284,18 @@ describe("modules", () => {
     expect(on.problems).toEqual([]);
     expect(envLines(on.config)).toEqual(expect.arrayContaining(["FC_MODULE_ROOTS=apps/api/src/capabilities,packages/*/src", 'FC_MODULE_ALIASES={"@db/":"packages/db/src/"}', "FC_MODULE_OWNERS=on"]));
     expect(loadConfig({ modules: { roots: "apps", owners: "yes" } }).problems).toHaveLength(2);
+  });
+});
+
+describe("product", () => {
+  it("is off by default, exported, and validated", async () => {
+    const { loadConfig, envLines } = await import("./config.mjs");
+    expect(envLines(loadConfig({}).config)).toEqual(expect.arrayContaining(["FC_PRODUCT_CHECK=off", "FC_PRODUCT_PAGES=/"]));
+    const on = loadConfig({ features: { product_check: true }, product: { services: ["db", "api", "web"], url: "http://localhost:8090", pages: ["/", "/contacts"], ui_paths: ["apps/web"], setup: "npm run seed:demo" } });
+    expect(on.problems).toEqual([]);
+    expect(envLines(on.config)).toEqual(expect.arrayContaining(["FC_PRODUCT_CHECK=on", "FC_PRODUCT_SERVICES=db api web", "FC_PRODUCT_URL=http://localhost:8090", "FC_PRODUCT_PAGES=/,/contacts", "FC_PRODUCT_UI_PATHS=apps/web"]));
+    expect(loadConfig({ features: { product_check: true } }).problems).toEqual([expect.stringContaining("needs product.services")]);
+    expect(loadConfig({ product: { url: "localhost", pages: ["contacts"], services: ["web; rm -rf"] } }).problems).toHaveLength(3);
   });
 });
 

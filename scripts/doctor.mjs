@@ -71,6 +71,10 @@ export function localChecks(root) {
     if (config.packs.includes("nextjs-supabase")) out.push(warn("node-postgres and nextjs-supabase both check migrations: keep one"));
   }
 
+  if (config.features.product_check && !["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"].some((f) => existsSync(join(root, f)))) {
+    out.push(fail("features.product_check is on but there is no compose file at the root: the product check runs docker compose up"));
+  }
+
   if (config.packs.includes("android-compose")) {
     if (!existsSync(join(root, "gradlew"))) out.push(fail("gradlew is missing: the gates run ./gradlew (commit the Gradle wrapper)"));
     if (config.tests.run === DEFAULTS.tests.run) out.push(fail(`tests.run is the Vitest default in a Gradle app: set tests.run to ${GRADLE_TESTS.run} and tests.glob (packs/android-compose/README.md)`));

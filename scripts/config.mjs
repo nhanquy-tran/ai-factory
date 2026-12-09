@@ -59,6 +59,9 @@ export const DEFAULTS = {
   // imported only through their index; `aliases` maps import prefixes to repo paths; `owners` makes every table
   // name its owner capability and lets only that capability write it. Off while roots is empty.
   modules: { roots: [], aliases: {}, owners: false },
+  // Product check (features.product_check, workflow product.yml): docker compose up `services`, run `setup`, open
+  // `pages` under `url` in Chromium. Runs nightly, by hand, and on PRs that are risk-high or touch `ui_paths`.
+  product: { services: [], url: "http://localhost:3000", pages: ["/"], ui_paths: [], setup: "", storage_state: "", ignore_console: "" },
   // web_paths: regex for UI work (web lanes); shared_lanes: builds outside UI and migrations that may run together.
   scheduler: { enabled: true, max_parallel: 3, web_lanes: 2, shared_lanes: 1, web_paths: "\\.tsx\\b|apps/web/", min_queue: 5 },
   dashboard: { colour: "#2457d6" },
@@ -71,6 +74,7 @@ export const DEFAULTS = {
     docs_job: false,
     architecture_check: false,
     claude_fixer: false,
+    product_check: false,
   },
 };
 
@@ -172,6 +176,14 @@ export function loadConfig(raw) {
   }
   if (!Array.isArray(config.modules.roots) || config.modules.roots.some((r) => typeof r !== "string" || r.includes(","))) problems.push("modules.roots must be a list of folders, e.g. [apps/api/src/capabilities, packages/*/src]");
   if (!isObject(config.modules.aliases) || Object.values(config.modules.aliases).some((v) => typeof v !== "string")) problems.push('modules.aliases must map import prefixes to folders, e.g. { "@db/": packages/db/src/ }');
+  const pr = config.product;
+  const names = (v) => Array.isArray(v) && v.every((x) => typeof x === "string" && x && !x.includes(","));
+  if (!names(pr.services) || pr.services.some((x) => !/^[\w.-]+$/.test(x))) problems.push("product.services must be a list of docker compose service names");
+  if (typeof pr.url !== "string" || !/^https?:\/\/[^\s]+$/.test(pr.url)) problems.push("product.url must be an http(s) URL, e.g. http://localhost:3000");
+  if (!names(pr.pages) || !pr.pages.length || pr.pages.some((x) => !x.startsWith("/"))) problems.push("product.pages must list paths starting with /");
+  if (!names(pr.ui_paths)) problems.push("product.ui_paths must be a list of folders");
+  for (const k of ["setup", "storage_state", "ignore_console"]) if (typeof pr[k] !== "string") problems.push(`product.${k} must be a string`);
+  if (config.features.product_check && !pr.services.length) problems.push("features.product_check needs product.services (the compose services to start)");
   if (typeof config.modules.owners !== "boolean") problems.push("modules.owners must be true or false");
   if (typeof config.postgres.tenant_column !== "string" || !/^([a-z_][a-z0-9_]*)?$/.test(config.postgres.tenant_column)) {
     problems.push("postgres.tenant_column must be a lower-case column name such as workspace_id, or empty");
@@ -260,6 +272,14 @@ export function envLines(config, repoName = "") {
     FC_MODULE_ROOTS: list(c.modules.roots),
     FC_MODULE_ALIASES: JSON.stringify(c.modules.aliases),
     FC_MODULE_OWNERS: onOff(c.modules.owners),
+    FC_PRODUCT_CHECK: onOff(c.features.product_check),
+    FC_PRODUCT_SERVICES: c.product.services.join(" "),
+    FC_PRODUCT_URL: c.product.url,
+    FC_PRODUCT_PAGES: list(c.product.pages),
+    FC_PRODUCT_UI_PATHS: list(c.product.ui_paths),
+    FC_PRODUCT_SETUP: c.product.setup,
+    FC_PRODUCT_STORAGE_STATE: c.product.storage_state,
+    FC_PRODUCT_IGNORE_CONSOLE: c.product.ignore_console,
     FC_TOOLS_EXTRA: extraTools(c),
     FC_SECURITY_SECRETS: c.security.secrets,
     FC_SECURITY_DEPENDENCIES: c.security.dependencies,

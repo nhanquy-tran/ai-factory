@@ -601,6 +601,7 @@ jobs:
             gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label risk-high || true
           fi
           if [ -n "$PR" ]; then gh workflow run factory-review.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" -f risk="$RISK" || echo "Could not dispatch the review"; fi
+          if [ -n "$PR" ] && [ "${FC_PRODUCT_CHECK:-off}" = "on" ]; then gh workflow run factory-product.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" || echo "Could not dispatch the product check"; fi
 
       - name: Flag failure on the issue
         if: failure() && steps.tests.outcome != 'success' && steps.change.outputs.name != '' && env.LIMITED != 'true'
