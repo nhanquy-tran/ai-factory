@@ -5,6 +5,9 @@
 // never shows as a check, so land reads the runs too), and a risk-high PR has its gate check: factory/review
 // on a build PR, factory/architect on a spec PR. A changes-needed or needs-human label stops it. `require` adds checks that must be present and pass.
 // Usage: ai-factory land <pr> [--repo owner/name] [--require <part of a check name>]...
+import { migrationsPath } from "./app-env.mjs";
+import { renames } from "./renumber-migrations.mjs";
+
 const FAILED = new Set(["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR", "STALE"]);
 
 // "pass", "fail", "pending" or "none" for a PR's statusCheckRollup.
@@ -86,9 +89,25 @@ export function missingChecks(rollup = [], patterns = []) {
   });
 }
 
-const FIELDS = "state,isDraft,headRefOid,headRefName,labels,mergeStateStatus,statusCheckRollup";
+const FIELDS = "state,isDraft,headRefOid,headRefName,baseRefName,labels,mergeStateStatus,statusCheckRollup";
 
-export async function land(pr, { repo, gh, require = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, waitMinutes = 45, startMinutes = 5 }) {
+// Migrations this PR adds whose numbers main took after its checks ran (mycrm #236 and #244 both merged a 0034
+// within 24 seconds). Read just before the merge; an app without the folder has nothing to check.
+export function migrationClash({ repo, gh, pr, base = "main", dir = migrationsPath() }) {
+  if (!dir) return [];
+  try {
+    const onMain = JSON.parse(gh(["api", `repos/${repo}/contents/${dir}?ref=${base}`]) || "[]");
+    if (!Array.isArray(onMain)) return [];
+    const main = onMain.map((f) => f.path);
+    const files = JSON.parse(gh(["pr", "view", String(pr), "--repo", repo, "--json", "files"]) || "{}").files || [];
+    const added = files.map((f) => f.path).filter((f) => f.startsWith(`${dir}/`) && !main.includes(f));
+    return renames({ main, added });
+  } catch {
+    return [];
+  }
+}
+
+export async function land(pr, { repo, gh, require = [], migrations = migrationsPath(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, waitMinutes = 45, startMinutes = 5 }) {
   const view = () => JSON.parse(gh(["pr", "view", String(pr), "--repo", repo, "--json", FIELDS]));
   const runsOf = (sha) => {
     try {
@@ -139,6 +158,11 @@ export async function land(pr, { repo, gh, require = [], sleep = (ms) => new Pro
     await sleep(20000);
     p = view();
     if (p.headRefOid !== head) return { ok: false, why: `PR #${pr}: someone pushed during the checks; land again` };
+  }
+  const clash = migrationClash({ repo, gh, pr, base: p.baseRefName || "main", dir: migrations });
+  if (clash.length) {
+    const names = clash.map(([from, to]) => `${from.split("/").pop()} -> ${to.split("/").pop()}`).join(", ");
+    return { ok: false, why: `PR #${pr}: main now uses this PR's migration number (${names}); the sync workflow renames it, then land again` };
   }
   gh(["pr", "merge", String(pr), "--repo", repo, "--squash", "--delete-branch", "--match-head-commit", head]);
   return { ok: true, why: `PR #${pr} merged at ${head.slice(0, 7)}` };
