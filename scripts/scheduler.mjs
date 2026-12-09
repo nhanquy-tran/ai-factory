@@ -6,7 +6,9 @@
 // Env: GH_TOKEN, GITHUB_REPOSITORY, MAX_PARALLEL, WEB_LANES, MIN_QUEUE, DRY_RUN, FC_SPEC_IN_ACTIONS.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dependsOn, laneOf, parseRefs, plan, planSpecs, queueNote } from "./scheduler-rules.mjs";
+import { riskOf } from "./risk-tier.mjs";
+import { RISK_LABELS, dependsOn, laneOf, onClaude, parseRefs, plan, planSpecs, queueNote } from "./scheduler-rules.mjs";
+import { untilFrom } from "./usage-limit.mjs";
 
 const repo = process.env.GITHUB_REPOSITORY;
 const maxParallel = Number(process.env.MAX_PARALLEL || 3);
@@ -56,18 +58,47 @@ const busy = open
   .filter((i) => has(i, "build-now", "in-progress", "in-review"))
   .map((i) => ({ number: i.number, running: has(i, "build-now", "in-progress"), ...changeOf(i.number) }));
 
+// Builds stopped by a Claude usage limit (label usage-limit) go back to the queue once the limit resets; until
+// then every build that would run on Claude waits.
+const now = Math.floor(Date.now() / 1000);
+let claudePausedUntil = 0;
+const resumed = [];
+for (const i of open.filter((x) => has(x, "usage-limit"))) {
+  const until = untilFrom(ghJson("issue", "view", String(i.number), "--repo", repo, "--json", "comments").comments.map((c) => c.body));
+  if (until > now) {
+    claudePausedUntil = Math.max(claudePausedUntil, until);
+    continue;
+  }
+  resumed.push(i.number);
+  i.labelNames = i.labelNames.filter((l) => l !== "usage-limit");
+  if (!dryRun) gh("issue", "edit", String(i.number), "--repo", repo, "--remove-label", "usage-limit", "--add-label", "ready");
+  if (!i.labelNames.includes("ready")) i.labelNames.push("ready");
+}
+
+const riskyIssue = (i, change) => {
+  if (has(i, ...RISK_LABELS)) return true;
+  try {
+    return Boolean(change.name && riskOf({ change: change.name, labels: i.labelNames }).risky);
+  } catch {
+    return false;
+  }
+};
+const buildProvider = process.env.VAR_BUILD_PROVIDER || process.env.FC_BUILD_PROVIDER || "deepseek";
+const highProvider = process.env.FC_BUILD_HIGH_PROVIDER || "";
+
 const ready = open
-  .filter((i) => has(i, "ready") && !has(i, "on-hold", "build-now", "in-progress", "in-review", "needs-human"))
+  .filter((i) => has(i, "ready") && !has(i, "on-hold", "build-now", "in-progress", "in-review", "needs-human", "usage-limit"))
   .sort((a, b) => a.number - b.number)
   .map((i) => {
     const change = changeOf(i.number);
-    return { number: i.number, title: i.title, deps: dependsOn(i.body, change.proposal), ...change };
+    const claude = onClaude({ risky: riskyIssue(i, change), buildProvider, highProvider });
+    return { number: i.number, title: i.title, deps: dependsOn(i.body, change.proposal), ...change, claude };
   });
 
 // Specs being written use an agent slot too (only when the factory writes specs in Actions).
 const specsRunning = specsInActions ? open.filter((i) => has(i, "needs-spec", "spec-in-progress") && !has(i, "on-hold")).length : 0;
-const decisions = plan({ ready, busy, isDone, maxParallel: maxParallel - specsRunning, webLanes, sharedLanes });
-const actions = [];
+const decisions = plan({ ready, busy, isDone, maxParallel: maxParallel - specsRunning, webLanes, sharedLanes, claudePausedUntil });
+const actions = resumed.map((n) => `#${n}: back in the queue after the Claude usage limit`);
 for (const d of decisions.filter((x) => x.start)) {
   actions.push(`#${d.number}: build dispatched`);
   if (dryRun) continue;
@@ -101,6 +132,7 @@ const body = [
     (specsInActions ? ` · specs: ${specsRunning + specDecisions.filter((d) => d.start).length}` : ""),
   "",
   queueNote(waiting, minQueue),
+  ...(claudePausedUntil ? ["", `**Claude usage limit: builds on Claude wait until ${new Date(claudePausedUntil * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC; DeepSeek builds go on.**`] : []),
   "",
   "| Issue | Title | Lane | Scheduler note |",
   "|---|---|---|---|",

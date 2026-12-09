@@ -33,6 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VAR_MAX_PARALLEL: ${{ vars.FACTORY_MAX_PARALLEL }}
+          VAR_BUILD_PROVIDER: ${{ vars.FACTORY_BUILD_PROVIDER }}
           VAR_WEB_LANES: ${{ vars.FACTORY_WEB_LANES }}
           VAR_SHARED_LANES: ${{ vars.FACTORY_SHARED_LANES }}
           VAR_MIN_QUEUE: ${{ vars.FACTORY_MIN_QUEUE }}

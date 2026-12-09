@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { coveredBy, dependsOn, laneLimits, laneOf, parseRefs, plan, planSpecs, queueNote, stateOf } from "./scheduler-rules.mjs";
+import { coveredBy, dependsOn, laneLimits, laneOf, onClaude, parseRefs, plan, planSpecs, queueNote, stateOf } from "./scheduler-rules.mjs";
 
-const issue = (number, { deps = [], touches = [], lane = "web" } = {}) => ({ number, deps, touches, lane });
+const issue = (number, { deps = [], touches = [], lane = "web", claude = false } = {}) => ({ number, deps, touches, lane, claude });
 const none = () => false;
 
 describe("parseRefs and dependsOn", () => {
@@ -45,6 +45,19 @@ describe("laneLimits", () => {
 });
 
 describe("plan", () => {
+  it("holds Claude builds during a usage limit and keeps DeepSeek builds going", () => {
+    const d = plan({ ready: [issue(1, { claude: true }), issue(2)], busy: [], isDone: none, claudePausedUntil: 1_765_303_600 });
+    expect(d.map((x) => x.start)).toEqual([false, true]);
+    expect(d[0].note).toBe("queued: Claude usage limit until 2025-12-09 18:06 UTC");
+    expect(plan({ ready: [issue(1, { claude: true })], busy: [], isDone: none })[0].start).toBe(true);
+  });
+
+  it("allows ten builds at once when the lanes allow them", () => {
+    const ready = Array.from({ length: 12 }, (_, i) => issue(i + 1, { lane: i % 2 ? "web" : "shared" }));
+    const d = plan({ ready, busy: [], isDone: none, maxParallel: 10, webLanes: 5, sharedLanes: 5 });
+    expect(d.filter((x) => x.start)).toHaveLength(10);
+  });
+
   it("starts two independent web builds and a shared build together", () => {
     const d = plan({ ready: [issue(1), issue(2), issue(3, { lane: "shared" })], busy: [], isDone: none });
     expect(d.map((x) => x.start)).toEqual([true, true, true]);
@@ -130,5 +143,14 @@ describe("planSpecs", () => {
     const prs = [{ number: 40, headRefName: "fix/12", state: "OPEN", body: "Closes #12" }];
     const autopilot = [ap(10, { labels: ["autopilot", "ready"] }), ap(11, { labels: ["autopilot", "on-hold"] }), ap(12)];
     expect(planSpecs({ autopilot, byNumber: new Map(), prs })).toEqual([{ number: 12, start: false, note: "covered by PR #40: no factory work started" }]);
+  });
+});
+
+describe("onClaude", () => {
+  it("uses models.build_high for risky items only when it is set", () => {
+    expect(onClaude({ risky: true, buildProvider: "deepseek", highProvider: "anthropic" })).toBe(true);
+    expect(onClaude({ risky: false, buildProvider: "deepseek", highProvider: "anthropic" })).toBe(false);
+    expect(onClaude({ risky: true, buildProvider: "deepseek", highProvider: "" })).toBe(false);
+    expect(onClaude({ risky: false, buildProvider: "anthropic", highProvider: "" })).toBe(true);
   });
 });

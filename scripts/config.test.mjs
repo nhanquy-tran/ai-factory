@@ -260,3 +260,18 @@ describe("postgres.tenant_column", () => {
     expect(loadConfig({ postgres: { tenant_column: "Org Id" } }).problems).toEqual([expect.stringContaining("postgres.tenant_column")]);
   });
 });
+
+describe("models.build_high and scheduler.max_parallel", () => {
+  it("are exported, off by default, and validated", async () => {
+    const { loadConfig, envLines } = await import("./config.mjs");
+    const def = envLines(loadConfig({}).config);
+    expect(def).toContain("FC_BUILD_HIGH_PROVIDER=");
+    const on = loadConfig({ models: { build_high: { provider: "anthropic", model: "claude-sonnet-5-5" } }, scheduler: { max_parallel: 10 } });
+    expect(on.problems).toEqual([]);
+    expect(envLines(on.config)).toEqual(expect.arrayContaining(["FC_BUILD_HIGH_PROVIDER=anthropic", "FC_BUILD_HIGH_MODEL=claude-sonnet-5-5", "FC_MAX_PARALLEL=10"]));
+    expect(loadConfig({ models: { build_high: { provider: "openai", model: "x" } } }).problems).toEqual([expect.stringContaining("build_high.provider")]);
+    expect(loadConfig({ models: { build_high: { provider: "anthropic" } } }).problems).toEqual([expect.stringContaining("needs a model")]);
+    expect(loadConfig({ scheduler: { max_parallel: 11 } }).problems).toEqual([expect.stringContaining("max_parallel")]);
+  });
+});
+

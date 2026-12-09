@@ -38,7 +38,17 @@ export function laneLimits(webLanes = 2, sharedLanes = 1) {
 // Decides which ready issues start now. `ready` is oldest first; each has number, deps, touches, lane.
 // `busy` lists builds that run or wait for the gate: { touches, lane, running }. Only running builds use
 // a lane slot, except database builds, which hold their lane until merged (migration order).
-export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, sharedLanes = 1, appendOnly = APPEND_ONLY }) {
+// Labels that mark an issue risk-high by hand or from the product map (risk:high).
+export const RISK_LABELS = ["risk-high", "risk:high"];
+
+// Whether a build runs on Claude: models.build_high for risky items when it is set, else models.build.
+export function onClaude({ risky, buildProvider, highProvider }) {
+  return (risky && highProvider ? highProvider : buildProvider) === "anthropic";
+}
+
+// `claudePausedUntil` (epoch seconds, 0 = none): a Claude usage limit is active, so builds that run on Claude
+// wait and DeepSeek builds go on.
+export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, sharedLanes = 1, appendOnly = APPEND_ONLY, claudePausedUntil = 0 }) {
   const limits = laneLimits(webLanes, sharedLanes);
   const used = { database: 0, shared: 0, web: 0 };
   let running = 0;
@@ -56,6 +66,7 @@ export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, share
     let note;
     if (waiting.length) note = `waits for ${waiting.map((d) => `#${d}`).join(", ")} to be merged`;
     else if (clash.length) note = `waits: ${clash.join(", ")} is being changed by another build`;
+    else if (issue.claude && claudePausedUntil) note = `queued: Claude usage limit until ${new Date(claudePausedUntil * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
     else if (running >= maxParallel) note = "queued: parallel limit";
     else if (used[issue.lane] >= limits[issue.lane]) note = `queued: ${issue.lane} lane full`;
     else {
