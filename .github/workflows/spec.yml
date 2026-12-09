@@ -148,6 +148,13 @@ jobs:
             ADDS_ADR=$ADDS_ADR GITHUB_OUTPUT=/tmp/spec-eval.out node .factory/core/scripts/factory-eval.mjs spec "$CHANGE" > /tmp/spec-eval.md 2>/dev/null || true
             SPEC_EVAL=$(sed -n 's/^result=//p' /tmp/spec-eval.out 2>/dev/null || true)
           fi
+          # The spec writer stops with QUESTIONS.md when the issue clashes with an ADR or is too vague (mycrm #167, #199):
+          # that is a question for a person, not a failed spec, so it leads the PR and is posted on the issue.
+          QUESTIONS=""
+          if [ -n "$CHANGE" ] && [ -f "openspec/changes/${CHANGE}/QUESTIONS.md" ]; then
+            QUESTIONS="openspec/changes/${CHANGE}/QUESTIONS.md"
+            SPEC_EVAL="spec-writer asked a question (see QUESTIONS.md below)"
+          fi
           RISK=$(sed -n 's/^risk=//p' /tmp/spec-eval.out 2>/dev/null || true)
           RISK_WHY=$(sed -n 's/^- risk: high (\(.*\)): design template.*/\1/p' /tmp/spec-eval.md 2>/dev/null || true)
           LABELS="spec"
@@ -159,6 +166,14 @@ jobs:
           {
             echo "Spec for #${ISSUE}."
             echo
+            if [ -n "$QUESTIONS" ]; then
+              echo "## The spec writer has a question"
+              echo
+              echo "It stopped instead of guessing. Answer on #${ISSUE}, close this PR and label the issue \`needs-spec\` again."
+              echo
+              cat "$QUESTIONS"
+              echo
+            fi
             echo "Review the proposal and scenarios. **Merging this PR approves the spec** and moves the issue to \`ready\`."
             echo
             echo "## Evidence"
@@ -168,14 +183,16 @@ jobs:
             if [ "$RISK" = "high" ]; then echo "| Risk tier | high: ${RISK_WHY}. The architect reviews this PR |"; else echo "| Risk tier | ${RISK:-not run}: no architect review |"; fi
             echo "| Factory mode | ${MODE} |"
             echo
-            cat /tmp/spec-eval.md 2>/dev/null || true
-            if git diff --name-only HEAD~1 | grep -q QUESTIONS.md; then
-              echo
-              echo "**The agent has open questions** in \`QUESTIONS.md\`. Answer on the issue, close this PR and label the issue \`needs-spec\` again."
-            fi
+            if [ -z "$QUESTIONS" ]; then cat /tmp/spec-eval.md 2>/dev/null || true; fi
           } > /tmp/body.md
           URL=$(gh pr create --title "spec: ${TITLE} (#${ISSUE})" --body-file /tmp/body.md --label "$LABELS" --base main)
-          gh issue edit "$ISSUE" --remove-label spec-in-progress --add-label spec-review
+          if [ -n "$QUESTIONS" ]; then
+            { echo "Factory: the spec writer has a question and stopped instead of guessing (spec PR: ${URL})."; echo; cat "$QUESTIONS"; echo; echo "Answer here, close the spec PR and label this issue \`needs-spec\` again."; } > /tmp/questions.md
+            gh issue comment "$ISSUE" --body-file /tmp/questions.md
+            gh issue edit "$ISSUE" --remove-label spec-in-progress --add-label needs-human
+          else
+            gh issue edit "$ISSUE" --remove-label spec-in-progress --add-label spec-review
+          fi
           echo "Spec PR: $URL (${SPEC_EVAL:-no eval}, risk ${RISK:-normal})" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Flag failure on the issue
