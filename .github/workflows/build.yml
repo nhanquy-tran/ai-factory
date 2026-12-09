@@ -632,6 +632,16 @@ jobs:
           if [ -n "$PR" ] && [ "${FC_EVALS:-off}" = "on" ]; then gh workflow run factory-evals.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" -f mode=replay || echo "Could not dispatch the evals"; fi
           if [ -n "$PR" ] && [ "${FC_PRODUCT_CHECK:-off}" = "on" ]; then gh workflow run factory-product.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" || echo "Could not dispatch the product check"; fi
 
+      # A build that fails after its tests (opening the PR, dispatching) must not keep its lane: the issue
+      # would stay in-progress and the scheduler would wait on it (mycrm #7, #13).
+      - name: Free the lane after a late failure
+        if: failure() && steps.tests.outcome == 'success' && env.LIMITED != 'true'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue comment "$ISSUE" --body "Factory: the build failed after its tests (opening the PR or later). The branch factory/${ISSUE} may already hold the work: open the PR from it by hand, or re-run the build (it starts again from main and costs a full build). Run: $RUN_URL" || true
+          gh issue edit "$ISSUE" --remove-label in-progress --remove-label build-now --add-label needs-human || true
+
       - name: Flag failure on the issue
         if: failure() && steps.tests.outcome != 'success' && steps.change.outputs.name != '' && env.LIMITED != 'true'
         run: |
