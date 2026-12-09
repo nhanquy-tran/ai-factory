@@ -348,3 +348,5 @@ tr[data-project].current td { background: color-mix(in srgb, var(--accent-soft) 
   .menu { position: fixed; left: 16px; right: 16px; width: auto; }
 }
 .tabs a { white-space: nowrap; }
+ul.plain { margin: 4px 0 12px; padding-left: 20px; }
+ul.plain li { margin: 2px 0; }

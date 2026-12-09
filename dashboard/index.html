@@ -24,6 +24,7 @@
       </div>
       <nav class="tabs" aria-label="Sections">
         <a href="#board">Board</a>
+        <a href="#lander">Lander</a>
         <a href="#specs">Specs</a>
         <a href="#runs">Runs</a>
         <a href="#cost">Cost</a>
@@ -44,6 +45,13 @@
     <section id="board">
       <h2>Pipeline</h2>
       <div id="board-cols" class="board"></div>
+    </section>
+
+    <section id="lander">
+      <h2>Lander</h2>
+      <p class="muted small">Auto-land merges factory build PRs whose checks and AI review pass and that carry no hold label, oldest first (<code>features.auto_land</code>).</p>
+      <div id="lander-tiles" class="tiles"></div>
+      <div id="lander-body"></div>
     </section>
 
     <section id="specs">
@@ -134,6 +142,7 @@
 
   <script src="live-core.js?v=dev"></script>
   <script src="projects-core.js?v=dev"></script>
+  <script src="lander-core.js?v=dev"></script>
   <script src="app.js?v=dev"></script>
 </body>
 </html>
