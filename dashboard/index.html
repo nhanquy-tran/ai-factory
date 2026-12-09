@@ -15,7 +15,7 @@
 <body>
   <header class="nav-bar">
     <div class="nav-in">
-      <a class="brand" href="#projects"><img src="icon.svg" width="30" height="30" alt=""><span>AI Factory <span class="brand-sub">control pane</span></span></a>
+      <a class="brand" href="#board"><img src="icon.svg" width="30" height="30" alt=""><span>AI Factory <span class="brand-sub">control pane</span></span></a>
       <div class="switcher">
         <button id="project-btn" type="button" class="project-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="project-menu">
           <span id="project-dot" class="dot"></span><span id="project-name">Loading…</span><span class="caret" aria-hidden="true">▾</span>
@@ -23,7 +23,6 @@
         <div id="project-menu" class="menu" role="menu" aria-label="Projects" hidden></div>
       </div>
       <nav class="tabs" aria-label="Sections">
-        <a href="#projects">All projects</a>
         <a href="#board">Board</a>
         <a href="#specs">Specs</a>
         <a href="#runs">Runs</a>
@@ -42,12 +41,6 @@
   <div id="banner" class="banner" hidden></div>
 
   <main>
-    <section id="projects">
-      <h2>All projects</h2>
-      <div id="projects-body" class="table-wrap"></div>
-      <p id="projects-note" class="muted small"></p>
-    </section>
-
     <section id="board">
       <h2>Pipeline</h2>
       <div id="board-cols" class="board"></div>

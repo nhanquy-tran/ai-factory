@@ -9,11 +9,13 @@ const DEFAULT_PROJECTS = [
   { name: "Family Guardian", repo: "nhanquy-tran/family-guardian", colour: "#2457d6" },
   { name: "Waypoint", repo: "nhanquy-tran/waypoint", colour: "#2f8f6b" },
   { name: "Family Chores", repo: "nhanquy-tran/family-chores", colour: "#b0602c" },
+  { name: "PulsePath", repo: "nhanquy-tran/pulsepath", colour: "#0f7b6c" },
+  { name: "mycrm", repo: "nhanquy-tran/mycrm", colour: "#7a4cc2" },
 ];
 const COLUMNS = ["needs-spec", "spec-in-progress", "spec-review", "ready", "in-progress", "in-review", "needs-human"];
 const TRUSTED_AUTHORS = ["OWNER", "MEMBER", "COLLABORATOR"];
 
-// The selected project. `info` holds per-repo overview data (counts, spend, lock) for the switcher and All projects.
+// The selected project. `info` holds per-repo overview data (counts, spend, lock) for the project menu.
 const project = { base: DEFAULT_PROJECTS, list: [], repo: "", sets: P.workflowSets([]), setsReady: false, info: new Map() };
 const freshState = () => ({ issues: [], pulls: [], runs: [], history: [], metrics: [], reviews: new Map(), gates: [], models: [], linked: new Map(), byNumber: new Map(), loadedAt: 0, repo: "" });
 const state = freshState();
@@ -1609,7 +1611,7 @@ $("add-ok").addEventListener("click", (ev) => {
   switchProject(P.findProject(project.list, repo)?.repo || repo);
 });
 
-// ---------- all projects ----------
+// ---------- project overview (the project menu) ----------
 
 let overviewBusy = false;
 let overviewAt = 0;
@@ -1646,28 +1648,9 @@ async function loadOverview() {
   }
 }
 
+// The project menu shows each project's counts; re-render it when they change while it is open.
 function renderOverview() {
-  const rows = project.list.map((p) => {
-    const info = infoOf(p.repo);
-    const c = info?.counts;
-    const current = p.repo === project.repo;
-    const num = (v) => html`<td class="num">${c ? (v ? html`<strong>${v}</strong>` : "0") : html`<span class="muted">…</span>`}</td>`;
-    const name = html`<td><span class="dot" style="background:${p.colour}"></span> <strong>${p.name}</strong> <span class="muted small">${p.repo}</span>${current ? html` <span class="chip">selected</span>` : ""}</td>`;
-    const body = info?.locked ? html`<td colspan="6" class="muted">🔒 ${info.reason}</td>`
-      : info?.error && !c ? html`<td colspan="6" class="muted">Could not load: ${info.error}</td>`
-      : html`${num(c?.building)}${num(c?.ready)}${num(c?.gate)}${num(c?.needsYou)}
-        <td class="num">${c ? (c.lastMerged ? html`<span title="${c.lastMerged}">${age(c.lastMerged)} ago</span>` : html`<span class="muted">none</span>`) : ""}</td>
-        <td class="num">${info?.spendKnown ? money(info.spend) : html`<span class="muted" title="Needs a token">—</span>`}</td>`;
-    return html`<tr data-project="${p.repo}" tabindex="0" class="${current ? "current" : ""}" aria-label="Switch to ${p.name}">${name}${body}</tr>`;
-  });
-  put("projects-body", html`<table>
-    <thead><tr><th>Project</th><th class="num">Building</th><th class="num">Ready</th><th class="num">Waiting for the gate</th><th class="num">Needs you</th><th class="num">Last merge</th><th class="num">Spend, 7 days</th></tr></thead>
-    <tbody>${rows}</tbody></table>`);
-  $("projects-note").textContent = "Building: open issues labelled in-progress or build-now. Waiting for the gate: in-review. Needs you: needs-human. "
-    + `Rows refresh at most every 2 minutes${getToken() ? "" : " and, without a token, only when you open this tab or the project menu"}. `
-    + (getToken() ? "Spend sums the factory-metrics comments of the last 7 days."
-      : "Spend of the other projects needs a token: it costs up to 3 more API calls per project, so without one it is skipped (—).")
-    + (overviewAt ? ` Read at ${new Date(overviewAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : "");
+  if (!$("project-menu").hidden) renderSwitcher();
 }
 
 // ---------- wiring ----------
@@ -1692,12 +1675,6 @@ document.addEventListener("click", (ev) => {
   if (ev.target.closest("a, button")) return;
   const row = ev.target.closest("tr[data-issue]");
   if (row) issueDetail(Number(row.dataset.issue));
-  const projectRow = ev.target.closest("tr[data-project]");
-  if (projectRow) switchProject(projectRow.dataset.project);
-});
-$("projects-body").addEventListener("keydown", (ev) => {
-  const row = ev.target.closest("tr[data-project]");
-  if (row && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); switchProject(row.dataset.project); }
 });
 $("token-input").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter") { ev.preventDefault(); $("token-dialog").close("save"); }
@@ -1707,9 +1684,8 @@ $("add-input").addEventListener("keydown", (ev) => {
 });
 $("refresh").addEventListener("click", load);
 function markTab() {
-  const current = location.hash || "#projects";
+  const current = location.hash || "#board";
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("current", a.getAttribute("href") === current));
-  if (current === "#projects" && project.repo) loadOverview();
 }
 window.addEventListener("hashchange", markTab);
 $("token-btn").addEventListener("click", openToken);
@@ -1738,5 +1714,5 @@ async function init() {
 
 init();
 setInterval(() => { if (getToken() && !document.hidden && !$("confirm-dialog").open && !$("issue-dialog").open) load(); }, 120000);
-// Without a token the overview refreshes only on demand: 2 calls per project every 2 minutes would use up the 60 an hour.
+// Without a token the project menu's counts refresh only when it opens: 2 calls per project every 2 minutes would use up the 60 an hour.
 setInterval(() => { if (getToken() && !document.hidden) loadOverview(); }, P.OVERVIEW_MS);
