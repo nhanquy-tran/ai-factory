@@ -24,6 +24,26 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
 
+  # What land.yml runs in an app: a fresh core with only runtime dependencies, then `land --ready` (selects
+  # nothing here, as this repo has no factory/* PRs). mycrm's first auto-land run failed on a missing dependency.
+  land-ready-fresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: core
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci --prefix core --omit=dev --no-audit --no-fund --ignore-scripts
+      - run: node core/bin/ai-factory.mjs land --ready --repo "$GITHUB_REPOSITORY"
+
   actionlint:
     runs-on: ubuntu-latest
     timeout-minutes: 5
