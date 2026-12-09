@@ -3,7 +3,7 @@
 // checks run; the PR is not updated a second time, so parallel lanes cannot starve each other.
 // Green means: every check passed, every workflow run on the head finished green (a run waiting for approval
 // never shows as a check, so land reads the runs too), and a risk-high PR has its gate check: factory/review
-// on a build PR, the architect on a spec PR. `require` adds checks that must be present and pass.
+// on a build PR, factory/architect on a spec PR. A changes-needed or needs-human label stops it. `require` adds checks that must be present and pass.
 // Usage: ai-factory land <pr> [--repo owner/name] [--require <part of a check name>]...
 const FAILED = new Set(["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR", "STALE"]);
 
@@ -48,11 +48,15 @@ const checkPassed = (c) => (c.__typename === "StatusContext" ? c.state === "SUCC
 export function requiredChecks({ labels = [], headRefName = "" }, require = []) {
   const out = [...require];
   if (labels.some((l) => RISK_LABELS.includes(l.name ?? l))) {
-    if (headRefName.startsWith("spec/")) out.push("architect");
+    if (headRefName.startsWith("spec/")) out.push("factory/architect");
     else out.push("factory/review");
   }
   return out;
 }
+
+// Labels that mean a reviewer or a gate said no; they stop land whatever the checks say.
+export const BLOCKING_LABELS = ["architect-changes-needed", "review-changes-needed", "needs-human"];
+export const blockingLabels = (labels = []) => labels.map((l) => l.name ?? l).filter((l) => BLOCKING_LABELS.includes(l));
 
 // Required names (case-insensitive substrings of the check name) with no passing check yet.
 export function missingChecks(rollup = [], patterns = []) {
@@ -76,6 +80,8 @@ export async function land(pr, { repo, gh, require = [], sleep = (ms) => new Pro
   let p = view();
   if (p.state !== "OPEN") return { ok: false, why: `PR #${pr} is ${p.state.toLowerCase()}` };
   if (p.isDraft) return { ok: false, why: `PR #${pr} is a draft` };
+  const stop = blockingLabels(p.labels);
+  if (stop.length) return { ok: false, why: `PR #${pr} is labelled ${stop.join(", ")}: settle it first` };
   for (let i = 0; i < 5 && p.mergeStateStatus === "UNKNOWN"; i++) {
     await sleep(3000);
     p = view();
