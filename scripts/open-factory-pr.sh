@@ -75,13 +75,18 @@ for RESULT in "${RESULTS[@]}"; do
 done
 if [ -n "$HUMAN" ] || [ -n "$CONFLICT" ]; then LABELS="$LABELS,needs-human"; fi
 
+# Labels never stop the PR: create any that are missing, open the PR, then add them one by one (mycrm #7, #13).
+for L in ${LABELS//,/ }; do gh label create "$L" --color EDEDED > /dev/null 2>&1 || true; done
 OPEN_PR=$(gh pr list --head "factory/${ISSUE}" --state open --json number -q '.[0].number')
 if [ -n "$OPEN_PR" ]; then
-  gh pr edit "$OPEN_PR" --body-file /tmp/pr-body.md --add-label "$LABELS"
+  gh pr edit "$OPEN_PR" --body-file /tmp/pr-body.md
 else
-  gh pr create --title "feat: ${TITLE} (#${ISSUE})" --body-file /tmp/pr-body.md \
-    --label "$LABELS" --base main --head "factory/${ISSUE}"
+  gh pr create --title "feat: ${TITLE} (#${ISSUE})" --body-file /tmp/pr-body.md --base main --head "factory/${ISSUE}"
+  OPEN_PR=$(gh pr list --head "factory/${ISSUE}" --state open --json number -q '.[0].number')
 fi
+for L in ${LABELS//,/ }; do
+  gh pr edit "$OPEN_PR" --add-label "$L" > /dev/null 2>&1 || echo "::warning::could not add label $L to PR #$OPEN_PR"
+done
 
 gh issue edit "$ISSUE" --remove-label in-progress --add-label in-review
 echo "| #${ISSUE} | ${CHANGE} | guard: ${GUARD:-n/a} | gate: ${GATE:-n/a} | ${MINUTES} min |" >> "$GITHUB_STEP_SUMMARY"

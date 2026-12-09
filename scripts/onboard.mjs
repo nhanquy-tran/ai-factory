@@ -43,6 +43,21 @@ export const LABELS = {
   "on-hold": ["C5DEF5", "Do not build yet"],
   spec: ["BFD4F2", "OpenSpec change PR"],
   factory: ["000000", "Made or handled by the AI factory"],
+  // Labels the workflows add along the way; created up front so no step fails on a missing label (mycrm #7, #13).
+  autopilot: ["0E8A16", "The factory writes the spec too"],
+  "needs-spec": ["C2E0C6", "Waiting for a spec"],
+  "spec-in-progress": ["FEF2C0", "The spec writer is working on it"],
+  "spec-review": ["D4C5F9", "Spec PR waiting for review"],
+  "risk-high": ["B60205", "Risk tier high: architect review on the spec, two review stages on the build"],
+  "test-arbitrated": ["E99695", "A test was changed after arbitration; check it"],
+  "review-changes-needed": ["D93F0B", "AI reviewer asked for changes on the latest commit"],
+  "architect-changes-needed": ["D93F0B", "Architect asked for design changes before the spec is merged"],
+  "usage-limit": ["FBCA04", "Stopped by a Claude usage limit; the scheduler re-queues it after the reset"],
+  "migration-approved": ["0E8A16", "The owner approved a destructive migration"],
+  "evals-approved": ["0E8A16", "The owner approved removing or changing golden eval cases"],
+  "factory-state": ["EDEDED", "The scheduler's Factory state issue"],
+  architecture: ["C5DEF5", "Architecture review"],
+  docs: ["C5DEF5", "Documentation update"],
 };
 
 const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
