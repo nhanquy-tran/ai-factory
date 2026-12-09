@@ -195,6 +195,29 @@ jobs:
           git checkout -b "factory/${ISSUE}"
           gh issue edit "$ISSUE" --remove-label ready --remove-label build-now --add-label in-progress
 
+      # A MODIFIED requirement written before main changed it would drop main's newer text on archive (mycrm #263).
+      - name: "Gate: MODIFIED requirements match main"
+        id: stale
+        run: |
+          CHANGE="${{ steps.change.outputs.name }}"
+          if node .factory/core/scripts/stale-modified.mjs "$CHANGE" > /tmp/stale.txt; then
+            sed -n 's/^dropped: /::warning::MODIFIED drops a line of main: /p' /tmp/stale.txt
+            exit 0
+          fi
+          cat /tmp/stale.txt
+          {
+            echo "Factory: main changed a requirement that \`$CHANGE\` modifies, after its spec was written. Building it would drop main's newer text. Rebase each MODIFIED requirement onto main's current text in \`openspec/changes/$CHANGE/specs/\`, then label the issue \`ready\` again:"
+            echo
+            sed -n 's/^stale: \([^:]*\): \(.*\)$/- rebase MODIFIED `\2` (\1) onto main'"'"'s current text/p' /tmp/stale.txt
+            if grep -q '^dropped: ' /tmp/stale.txt; then
+              echo; echo "Lines of main's text these blocks do not have:"; echo
+              sed -n 's/^dropped: \([^:]*\): \([^:]*\): \(.*\)$/- `\2`: \3/p' /tmp/stale.txt
+            fi
+          } > /tmp/stale.md
+          gh issue comment "$ISSUE" --body-file /tmp/stale.md
+          gh issue edit "$ISSUE" --remove-label in-progress --add-label needs-human
+          exit 1
+
       - name: Scenarios to test
         id: scenarios
         run: |
@@ -732,7 +755,7 @@ jobs:
           gh issue edit "$ISSUE" --remove-label in-progress --remove-label build-now --add-label needs-human || true
 
       - name: Flag failure on the issue
-        if: failure() && steps.tests.outcome != 'success' && steps.change.outputs.name != '' && env.LIMITED != 'true'
+        if: failure() && steps.tests.outcome != 'success' && steps.change.outputs.name != '' && steps.stale.outcome != 'failure' && env.LIMITED != 'true'
         run: |
           gh issue comment "$ISSUE" --body "Factory run failed before tests were written: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           gh issue edit "$ISSUE" --remove-label in-progress --add-label needs-human
