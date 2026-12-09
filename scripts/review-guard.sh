@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Decides whether the AI review runs for a PR's head; prints run=true|false (for GITHUB_OUTPUT).
-#   - FORCE=true (the re-review label) always runs.
+#   - FORCE=true (the re-review label, or a re-run of the workflow) always runs.
 #   - A head that already has a verdict is not reviewed twice: with FACTORY_TOKEN the build's push fires the push
 #     event and the build also dispatches the review.
 #   - A head that only merges main cleanly into a reviewed commit keeps that verdict (mycrm: "Update branch" left

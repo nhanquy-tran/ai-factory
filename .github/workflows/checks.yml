@@ -70,6 +70,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: bash .factory/core/scripts/pack-ci.sh
+      # A merge that kept both versions of a changed call (mycrm #281: a handler registered twice, the API crashed).
+      - name: "Gate: no call duplicated by a merge"
+        if: github.event_name == 'pull_request'
+        run: node .factory/core/scripts/duplicate-calls.mjs
 
   security:
     if: github.event_name == 'pull_request' || github.event_name == 'push'
