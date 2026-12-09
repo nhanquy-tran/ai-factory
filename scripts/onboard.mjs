@@ -118,7 +118,10 @@ export function detect(root) {
   const srcApp = join(webDir, "src", "app");
   const webRoot = existsSync(join(root, srcApp)) ? join(webDir, "src") : webDir;
   const packs = [];
-  if (next || existsSync(join(root, "supabase"))) packs.push("nextjs-supabase");
+  const supabase = existsSync(join(root, "supabase"));
+  const pgDir = ["packages/db/migrations", "db/migrations", "migrations"].find((d) => existsSync(join(root, d)));
+  if (next || supabase) packs.push("nextjs-supabase");
+  else if (pgDir || all.some((w) => deps(w.pkg).pg || deps(w.pkg).postgres)) packs.push("node-postgres");
   if (all.some((w) => deps(w.pkg).wxt)) packs.push("extension-wxt");
 
   const run = (name) => (scripts[name] ? `npm run ${name}` : "");
@@ -137,7 +140,7 @@ export function detect(root) {
       lint_fix: all.some((w) => deps(w.pkg).eslint) ? `${eslintDir}npx eslint --fix .` : "",
     },
     paths: {
-      migrations: existsSync(join(root, "supabase")) ? "supabase/migrations" : "",
+      migrations: supabase ? "supabase/migrations" : packs.includes("node-postgres") ? pgDir ?? "packages/db/migrations" : "",
       web_root: webRoot.replace(/\\/g, "/").replace(/^\.\/?/, "") || ".",
       sources: all.length > 1 ? [...new Set(all.slice(1).map((w) => w.dir.split(/[\\/]/)[0]))] : ["src"],
     },

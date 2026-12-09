@@ -65,6 +65,12 @@ export function localChecks(root) {
     if (config.paths.migrations && existsSync(join(root, "supabase")) && !existsSync(join(root, config.paths.migrations))) out.push(warn(`paths.migrations ${config.paths.migrations} does not exist yet`));
   }
 
+  if (config.packs.includes("node-postgres")) {
+    if (config.paths.migrations === DEFAULTS.paths.migrations) out.push(fail("paths.migrations is the Supabase default: set it to the numbered migrations folder, e.g. packages/db/migrations (packs/node-postgres/README.md)"));
+    else if (!existsSync(join(root, config.paths.migrations))) out.push(warn(`paths.migrations ${config.paths.migrations} does not exist yet`));
+    if (config.packs.includes("nextjs-supabase")) out.push(warn("node-postgres and nextjs-supabase both check migrations: keep one"));
+  }
+
   if (config.packs.includes("android-compose")) {
     if (!existsSync(join(root, "gradlew"))) out.push(fail("gradlew is missing: the gates run ./gradlew (commit the Gradle wrapper)"));
     if (config.tests.run === DEFAULTS.tests.run) out.push(fail(`tests.run is the Vitest default in a Gradle app: set tests.run to ${GRADLE_TESTS.run} and tests.glob (packs/android-compose/README.md)`));

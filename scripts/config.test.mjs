@@ -21,7 +21,7 @@ describe("local models, traceability and the android privacy gate", () => {
     const { config, problems } = loadConfig({});
     expect(problems).toEqual([]);
     const env = Object.fromEntries(envLines(config).map((l) => l.split(/=(.*)/s).slice(0, 2)));
-    expect(env).toMatchObject({ FC_TRACE_ID: "", FC_ANDROID_NETWORK_MODULES: "", FC_ANDROID_NO_LOGGING: "off" });
+    expect(env).toMatchObject({ FC_TRACE_ID: "", FC_ANDROID_NETWORK_MODULES: "", FC_ANDROID_NO_LOGGING: "off", FC_TENANT_COLUMN: "workspace_id" });
     const on = loadConfig({ traceability: { id: "[A-Z]+-\\d{2,}" }, android: { network_modules: ["data/ai-summary"], no_logging: true }, models: { local: { developer: "sonnet" } } });
     expect(on.problems).toEqual([]);
     expect(Object.fromEntries(envLines(on.config).map((l) => l.split(/=(.*)/s).slice(0, 2)))).toMatchObject({
@@ -249,5 +249,14 @@ describe("roleFiles", () => {
     ]);
     expect(roleFiles(config, "debugger", root)).toEqual([]);
     rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe("postgres.tenant_column", () => {
+  it("exports the column and accepts empty to skip the column check", async () => {
+    const { loadConfig, envLines } = await import("./config.mjs");
+    expect(envLines(loadConfig({ postgres: { tenant_column: "org_id" } }).config)).toContain("FC_TENANT_COLUMN=org_id");
+    expect(loadConfig({ postgres: { tenant_column: "" } }).problems).toEqual([]);
+    expect(loadConfig({ postgres: { tenant_column: "Org Id" } }).problems).toEqual([expect.stringContaining("postgres.tenant_column")]);
   });
 });

@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -24,6 +24,16 @@ describe("detect", () => {
     expect(d.commands).toEqual({ check: "npm run check", build: "npm run build", typecheck: "npm run typecheck", lint_fix: "cd apps/web && npx eslint --fix ." });
     expect(d.paths).toEqual({ migrations: "supabase/migrations", web_root: "apps/web/src", sources: ["apps"] });
     expect(d.hasOpenspec).toBe(false);
+  });
+
+  it("reads a Node + Postgres monorepo with numbered migrations", () => {
+    rmSync(join(root, "supabase"), { recursive: true });
+    rmSync(join(root, "apps"), { recursive: true });
+    mkdirSync(join(root, "packages/db/migrations"), { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "crm", scripts: { check: "x" }, dependencies: { pg: "8" } }));
+    const d = detect(root);
+    expect(d.packs).toEqual(["node-postgres"]);
+    expect(d.paths.migrations).toBe("packages/db/migrations");
   });
 
   it("reads a single Next.js app without src/ or Supabase", () => {
