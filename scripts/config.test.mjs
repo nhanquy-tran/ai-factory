@@ -312,3 +312,13 @@ describe("evals", () => {
   });
 });
 
+describe("postgres for builds", () => {
+  it("exports the migrate command and validates the image", async () => {
+    const { loadConfig, envLines } = await import("./config.mjs");
+    const on = loadConfig({ postgres: { migrate: "npm run db:migrate" } });
+    expect(on.problems).toEqual([]);
+    expect(envLines(on.config)).toContain("FC_PG_MIGRATE=npm run db:migrate");
+    expect(loadConfig({ postgres: { image: "bad image; rm" } }).problems).toEqual([expect.stringContaining("postgres.image")]);
+  });
+});
+

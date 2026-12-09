@@ -29,11 +29,22 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       issues: ${{ steps.pick.outputs.issues }}
+      pg_image: ${{ steps.pg.outputs.image }}
     env:
       GH_TOKEN: ${{ github.token }}
       INPUT_ISSUE: ${{ inputs.issue }}
       MAX: ${{ vars.FACTORY_MAX_PER_RUN || 3 }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .factory/config.yml
+          sparse-checkout-cone-mode: false
+      # The node-postgres pack builds against a real database: the build job gets a Postgres service.
+      - id: pg
+        run: |
+          if yq -e '.packs // [] | contains(["node-postgres"])' .factory/config.yml > /dev/null 2>&1; then
+            echo "image=$(yq '.postgres.image // "pgvector/pgvector:pg17"' .factory/config.yml)" >> "$GITHUB_OUTPUT"
+          else echo "image=" >> "$GITHUB_OUTPUT"; fi
       - id: pick
         run: |
           if [ -n "$INPUT_ISSUE" ]; then
@@ -57,9 +68,18 @@ jobs:
       fail-fast: false
       matrix:
         issue: ${{ fromJson(needs.select.outputs.issues) }}
+    # An empty image (every pack but node-postgres) starts no service.
+    services:
+      postgres:
+        image: ${{ needs.select.outputs.pg_image }}
+        env: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: app }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U app" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       ISSUE: ${{ matrix.issue }}
       GH_TOKEN: ${{ secrets.FACTORY_TOKEN || github.token }}
+      PG_IMAGE: ${{ needs.select.outputs.pg_image }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -74,6 +94,14 @@ jobs:
           node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
           echo "FACTORY_CONFIG_JSON=$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup
+
+      # node-postgres: the agents and the gates see the same database as the app's CI (postgres.migrate first).
+      - name: Database
+        if: env.PG_IMAGE != ''
+        run: |
+          echo "DATABASE_URL=postgres://app:app@localhost:5432/app" >> "$GITHUB_ENV"
+          if [ -n "$FC_PG_MIGRATE" ]; then DATABASE_URL=postgres://app:app@localhost:5432/app bash -c "$FC_PG_MIGRATE"; fi
+          echo "Postgres: $PG_IMAGE at localhost:5432${FC_PG_MIGRATE:+, migrated with: $FC_PG_MIGRATE}" >> "$GITHUB_STEP_SUMMARY"
 
       # The risk tier comes first: models.build_high picks the model of a risky build.
       - name: Risk tier
