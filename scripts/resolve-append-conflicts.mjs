@@ -3,10 +3,12 @@
 // Exits 1 when a file has no conflict markers or an unbalanced block, so the caller leaves it to the gate.
 // The typecheck that follows catches a key or export added twice.
 // With --additions-only (any file, needs merge.conflictStyle=diff3) a block is kept on both sides only when its
-// common base is empty: both branches inserted lines at the same place, e.g. barrel exports, routes, nav links.
+// common base is empty or holds only import/export statements (merged per module by merge-statements.mjs):
+// both branches inserted lines at the same place, e.g. barrel exports, routes, nav links, a shared import.
 // Usage: node resolve-append-conflicts.mjs [--additions-only] <file>...
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { mergeStatements } from "./merge-statements.mjs";
 
 export function keepBoth(text, { additionsOnly = false } = {}) {
   const out = [];
@@ -22,8 +24,12 @@ export function keepBoth(text, { additionsOnly = false } = {}) {
     } else if (line.startsWith("||||||| ") && mode === "ours") { mode = "base"; base = []; }
     else if (line.replace(/\r$/, "") === "=======" && (mode === "ours" || mode === "base")) mode = "theirs";
     else if (line.startsWith(">>>>>>> ") && mode === "theirs") {
-      if (additionsOnly && (base === null || base.some((l) => l.trim() !== ""))) return null;
-      out.push(...ours, ...theirs.filter((l) => !ours.includes(l) || l.trim() === ""));
+      // A base of only import/export statements (or none): merge the statements per module, then both sides' new code.
+      const merged = base === null ? null : mergeStatements(ours, base, theirs);
+      if (merged) out.push(...merged);
+      else if (additionsOnly) return null;
+      // Lines of only brackets (`});`) are never dropped as duplicates: two appended blocks both end with one.
+      else out.push(...ours, ...theirs.filter((l) => !ours.includes(l) || !/\w/.test(l)));
       mode = "plain";
       blocks++;
     } else if (mode === "ours") ours.push(line);

@@ -13,7 +13,11 @@ export function redVerdict({ passed, out = "", noRun = "" }) {
   const lines = out.split("\n");
   const missing = lines.some((l) => MISSING_CODE.test(l));
   const rest = lines.filter((l) => !MISSING_CODE.test(l)).join("\n");
-  if (noRun && new RegExp(noRun).test(rest)) return { ok: false, text: "fail (tests do not run, see the run log)" };
+  // A load error counts only when a file did not load, or no test ran: a SyntaxError thrown inside a test that ran
+  // (`res.json()` on a 404 page) is an ordinary red failure (mycrm #231).
+  const fileDidNotLoad = /FAIL\s+\S+\s+\[\s*[^\]]+\]|Failed to load|No test files found|Transform failed/.test(rest);
+  const testsRan = /^\s*Tests\s+.*\b\d+\s+(failed|passed)/m.test(out);
+  if (noRun && new RegExp(noRun).test(rest) && (fileDidNotLoad || !testsRan)) return { ok: false, text: "fail (tests do not run, see the run log)" };
   return { ok: true, text: missing ? "pass (tests fail before implementation: they import code the build has not written yet)" : "pass (tests fail before implementation)" };
 }
 
