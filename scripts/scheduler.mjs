@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { riskOf } from "./risk-tier.mjs";
-import { RISK_LABELS, dependsOn, laneOf, onClaude, parseRefs, plan, planSpecs, queueNote } from "./scheduler-rules.mjs";
+import { RISK_LABELS, byUnblocking, dependsOn, laneOf, onClaude, parseRefs, plan, planSpecs, queueNote } from "./scheduler-rules.mjs";
+import { isModule, specRules } from "./spec-lint.mjs";
 import { untilFrom } from "./usage-limit.mjs";
 
 const repo = process.env.GITHUB_REPOSITORY;
@@ -93,7 +94,14 @@ const ready = open
 
 // Specs being written use an agent slot too (only when the factory writes specs in Actions).
 const specsRunning = specsInActions ? open.filter((i) => has(i, "needs-spec", "spec-in-progress") && !has(i, "on-hold")).length : 0;
-const decisions = plan({ ready, busy, isDone, maxParallel: maxParallel - specsRunning, webLanes, sharedLanes, claudePausedUntil });
+// Critical path first: every open issue's dependencies, from its change when it has one, else from its body.
+const graph = open.filter((i) => !isDone(i.number)).map((i) => {
+  const r = ready.find((x) => x.number === i.number);
+  return { number: i.number, deps: r ? r.deps : dependsOn(i.body, changeOf(i.number).proposal) };
+});
+const ordered = byUnblocking(ready, graph);
+const moduleRules = specRules();
+const decisions = plan({ ready: ordered, busy, isDone, maxParallel: maxParallel - specsRunning, webLanes, sharedLanes, claudePausedUntil, isModuleName: (t) => isModule(t, moduleRules) });
 const actions = resumed.map((n) => `#${n}: back in the queue after the Claude usage limit`);
 for (const d of decisions.filter((x) => x.start)) {
   actions.push(`#${d.number}: build dispatched`);
@@ -133,7 +141,7 @@ const body = [
   "| Issue | Title | Lane | Scheduler note |",
   "|---|---|---|---|",
   ...busy.map((b) => row(b.number, byNumber.get(b.number).title, b.lane, b.running ? "building" : "waiting for the gate")),
-  ...ready.map((r) => row(r.number, r.title, r.lane, decisions.find((d) => d.number === r.number).note)),
+  ...ordered.map((r) => row(r.number, r.title, r.lane, decisions.find((d) => d.number === r.number).note + (r.unblocks ? ` (unblocks ${r.unblocks})` : ""))),
   ...specDecisions.map((d) => row(d.number, byNumber.get(d.number).title, "spec", d.note)),
   ...(busy.length || ready.length || specDecisions.length ? [] : ["| - | nothing building or ready | | |"]),
   "",

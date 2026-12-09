@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coveredBy, dependsOn, laneLimits, laneOf, onClaude, parseRefs, plan, planSpecs, queueNote, stateOf } from "./scheduler-rules.mjs";
+import { coveredBy, dependsOn, laneLimits, laneOf, onClaude, parseRefs, plan, planSpecs, queueNote, stateOf, byUnblocking } from "./scheduler-rules.mjs";
 
 const issue = (number, { deps = [], touches = [], lane = "web", claude = false } = {}) => ({ number, deps, touches, lane, claude });
 const none = () => false;
@@ -76,9 +76,9 @@ describe("plan", () => {
   });
 
   it("does not start a build that touches what another build or an unmerged PR changes", () => {
-    const busy = [{ touches: ["linkup"], lane: "web", running: false }];
-    const d = plan({ ready: [issue(7, { touches: ["linkup"] }), issue(8, { touches: ["quiz"] })], busy, isDone: none });
-    expect(d.map((x) => x.note)).toEqual(["waits: linkup is being changed by another build", "build started (web lane)"]);
+    const busy = [{ touches: ["linkup", "apps/web/src/linkup.ts"], lane: "web", running: false }];
+    const d = plan({ ready: [issue(7, { touches: ["apps/web/src/linkup.ts"] }), issue(8, { touches: ["apps/web/src/quiz.ts"] })], busy, isDone: none });
+    expect(d.map((x) => x.note)).toEqual(["waits: apps/web/src/linkup.ts is being changed by another build", "build started (web lane)"]);
   });
 
   it("lets two builds share the append-only i18n and index files", () => {
@@ -87,13 +87,20 @@ describe("plan", () => {
     expect(d.map((x) => x.start)).toEqual([true, true]);
   });
 
+  it("locks on files and modules, not on capability names", () => {
+    const busy = [{ touches: ["records", "apps/web/src/Root.tsx", "app"], lane: "web", running: true }];
+    const ready = [issue(1, { touches: ["records"] }), issue(2, { touches: ["apps/web/src/Root.tsx"] }), issue(3, { touches: ["app"] })];
+    const d = plan({ ready, busy, isDone: none, maxParallel: 6, webLanes: 6, isModuleName: (t) => t === "app" });
+    expect(d.map((x) => x.start)).toEqual([true, false, false]);
+  });
+
   it("never locks the migrations folder: the lane and sync's renaming order migrations (mycrm #77, #119, #126)", () => {
     const m = "packages/db/migrations";
-    const busy = [{ touches: [m, "records"], lane: "database", running: false }];
-    const d = plan({ ready: [issue(1, { lane: "database", touches: [m] }), issue(2, { lane: "database", touches: [`${m}/0009_x.sql`] }), issue(3, { touches: ["records"] })], busy, isDone: none, migrations: m });
+    const busy = [{ touches: [m, "packages/db/src/records.ts"], lane: "database", running: false }];
+    const d = plan({ ready: [issue(1, { lane: "database", touches: [m] }), issue(2, { lane: "database", touches: [`${m}/0009_x.sql`] }), issue(3, { touches: ["packages/db/src/records.ts"] })], busy, isDone: none, migrations: m });
     expect(d.map((x) => x.start)).toEqual([true, false, false]);
     expect(d[1].note).toBe("queued: database lane full");
-    expect(d[2].note).toMatch(/records/);
+    expect(d[2].note).toMatch(/records\.ts/);
   });
 
   it("frees the database lane once a migration PR is open, and holds it while a database build runs", () => {
@@ -175,3 +182,15 @@ describe("plan without a change folder", () => {
   });
 });
 
+
+describe("byUnblocking", () => {
+  it("starts the issue that most open issues wait on, directly or not, then the oldest", () => {
+    const graph = [
+      { number: 2, deps: [1] }, { number: 3, deps: [2] }, { number: 4, deps: [2] },
+      { number: 6, deps: [5] }, { number: 7, deps: [] }, { number: 8, deps: [8] },
+    ];
+    const ready = [{ number: 7 }, { number: 5 }, { number: 1 }, { number: 8 }];
+    const out = byUnblocking(ready, graph);
+    expect(out.map((r) => [r.number, r.unblocks])).toEqual([[1, 3], [5, 1], [7, 0], [8, 0]]);
+  });
+});

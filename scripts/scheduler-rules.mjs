@@ -48,11 +48,14 @@ export function onClaude({ risky, buildProvider, highProvider }) {
 
 // `claudePausedUntil` (epoch seconds, 0 = none): a Claude usage limit is active, so builds that run on Claude
 // wait and DeepSeek builds go on.
-export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, sharedLanes = 1, appendOnly = APPEND_ONLY, claudePausedUntil = 0, migrations = migrationsPath() }) {
+export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, sharedLanes = 1, appendOnly = APPEND_ONLY, claudePausedUntil = 0, migrations = migrationsPath(), isModuleName = () => false }) {
   // Append-only files and the migrations folder never lock: sync merges both sides and renames overtaken migrations,
   // and the database lane orders the builds (mycrm: #77, #119, #126 waited on #75's migrations folder).
   const dir = (migrations || "").replace(/\/+$/, "");
-  const locks = (t) => !appendOnly.includes(t) && !(dir && (t === dir || t.startsWith(`${dir}/`)));
+  // Only files and modules lock. Capability names (bare kebab-case, listed for the spec lint and the risk tier) do
+  // not: two changes to one capability wait for each other only when they name the same file (owner, 9 Dec 2026).
+  const capability = (t) => /^[a-z0-9-]+$/.test(t) && !isModuleName(t);
+  const locks = (t) => !appendOnly.includes(t) && !capability(t) && !(dir && (t === dir || t.startsWith(`${dir}/`)));
   const limits = laneLimits(webLanes, sharedLanes);
   const used = { database: 0, shared: 0, web: 0 };
   let running = 0;
@@ -136,4 +139,24 @@ export function planSpecs({ autopilot, byNumber, prs = [], running = 0, maxParal
     decisions.push({ number: issue.number, start, note });
   }
   return decisions;
+}
+
+// Critical path first: ready issues ordered by how many open issues wait on them, directly or through others,
+// then oldest first (mycrm: #73, #96 and #65 each unblocked 3 to 5 stories). `graph` is every open issue's
+// { number, deps }; `ready` items need `number`. Returns a new array, each item with `unblocks`.
+export function byUnblocking(ready, graph) {
+  const dependents = new Map();
+  for (const { number, deps } of graph) for (const d of deps || []) dependents.set(d, [...(dependents.get(d) || []), number]);
+  const count = (n) => {
+    const seen = new Set();
+    const stack = [...(dependents.get(n) || [])];
+    while (stack.length) {
+      const m = stack.pop();
+      if (seen.has(m) || m === n) continue;
+      seen.add(m);
+      stack.push(...(dependents.get(m) || []));
+    }
+    return seen.size;
+  };
+  return ready.map((r) => ({ ...r, unblocks: count(r.number) })).sort((a, b) => b.unblocks - a.unblocks || a.number - b.number);
 }

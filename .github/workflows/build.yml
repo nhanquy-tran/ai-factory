@@ -272,9 +272,11 @@ jobs:
         run: |
           FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
           if [ -z "${FILES// }" ]; then R="fail (no unit test files)"
-          elif ${FC_TEST_RUN:-npx vitest run} $FILES > /tmp/red.log 2>&1; then R="fail (tests already pass without the implementation)"
-          elif grep -qE "$FC_TEST_NO_RUN" /tmp/red.log; then R="fail (tests do not run, see the run log)"; cat /tmp/red.log
-          else R="pass (tests fail before implementation)"; fi
+          else
+            CODE=0; ${FC_TEST_RUN:-npx vitest run} $FILES > /tmp/red.log 2>&1 || CODE=$?
+            R=$(node .factory/core/scripts/red-verdict.mjs "$CODE" /tmp/red.log)
+            [[ "$R" == fail* ]] && cat /tmp/red.log
+          fi
           echo "result=$R" >> "$GITHUB_OUTPUT"
 
       - name: "Eval: scenario coverage"
