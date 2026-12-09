@@ -15,6 +15,7 @@ import { decideScope, expandScope, scopeSettings } from "./gates-scope.mjs";
 import { CORE } from "./onboard.mjs";
 import { protectedChanges } from "./protected-paths.mjs";
 import { riskOf } from "./risk-tier.mjs";
+import { redVerdict } from "./red-verdict.mjs";
 
 // Changed gate scripts invalidate cached gates runs.
 const CORE_VERSION = createHash("sha256")
@@ -146,9 +147,8 @@ export function redCheck({ root, git, testsSha, testFiles, config, env, shell = 
     git("worktree", "add", "--detach", wt, testsSha);
     links = prepareWorktree(root, wt);
     const r = shell(wt, env)(`${config.tests.run} ${testFiles.join(" ")}`);
-    if (r.ok) return { ok: false, text: "fail (tests already pass without the implementation)" };
-    if (new RegExp(config.tests.no_run).test(r.out)) return { ok: false, text: "fail (tests do not run on the tests commit)", out: r.out };
-    return { ok: true, text: "pass (tests fail before implementation)" };
+    const v = redVerdict({ passed: r.ok, out: r.out, noRun: config.tests.no_run });
+    return v.ok ? v : { ...v, out: r.out };
   } finally {
     // A link left in place would let the delete below reach the app's node_modules or factory core.
     if (unlinkLinks(links)) {

@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import { redVerdict } from "./red-verdict.mjs";
+
+const noRun = "No test files found|SyntaxError|Transform failed";
+
+describe("redVerdict", () => {
+  it("counts a test that imports code not written yet as red (mycrm #161, #165)", () => {
+    const out = "FAIL src/deals.test.ts\nSyntaxError: The requested module './deals' does not provide an export named 'createDeal'";
+    expect(redVerdict({ passed: false, out, noRun })).toEqual({ ok: true, text: "pass (tests fail before implementation: they import code the build has not written yet)" });
+    expect(redVerdict({ passed: false, out: "Error: Failed to resolve import \"./onboarding\" from \"src/a.test.ts\"", noRun }).ok).toBe(true);
+  });
+
+  it("still fails tests that cannot load for another reason, or already pass", () => {
+    expect(redVerdict({ passed: false, out: "SyntaxError: Unexpected token '}'", noRun })).toEqual({ ok: false, text: "fail (tests do not run, see the run log)" });
+    expect(redVerdict({ passed: false, out: "No test files found, exiting with code 1", noRun }).ok).toBe(false);
+    expect(redVerdict({ passed: true, out: "", noRun }).text).toBe("fail (tests already pass without the implementation)");
+  });
+
+  it("passes an ordinary failing test", () => {
+    expect(redVerdict({ passed: false, out: "AssertionError: expected 1 to be 2", noRun })).toEqual({ ok: true, text: "pass (tests fail before implementation)" });
+  });
+});
