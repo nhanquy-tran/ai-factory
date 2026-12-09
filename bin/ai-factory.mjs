@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-import { main } from "../scripts/cli.mjs";
+import { run } from "../scripts/cli.mjs";
 
-try {
-  process.exit(main(process.argv.slice(2), process.cwd()));
-} catch (e) {
-  console.error(`error: ${e.message}`);
-  process.exit(2);
-}
+process.exit(await run(process.argv.slice(2), process.cwd()));
