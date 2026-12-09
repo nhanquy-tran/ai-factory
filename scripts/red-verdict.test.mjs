@@ -19,4 +19,19 @@ describe("redVerdict", () => {
   it("passes an ordinary failing test", () => {
     expect(redVerdict({ passed: false, out: "AssertionError: expected 1 to be 2", noRun })).toEqual({ ok: true, text: "pass (tests fail before implementation)" });
   });
+
+  it("counts a SyntaxError thrown inside tests that ran as red (mycrm #231)", () => {
+    const out = [
+      " FAIL  src/routes.test.ts > facts > MEM-21 rejects a bad asOf",
+      "SyntaxError: Unexpected token 'N', \"Not Found\" is not valid JSON",
+      " Test Files  6 failed | 1 passed (7)",
+      "      Tests  12 failed | 3 passed (15)",
+    ].join(String.fromCharCode(10));
+    expect(redVerdict({ passed: false, out, noRun }).ok).toBe(true);
+  });
+
+  it("still fails when a file did not load, even if other files ran", () => {
+    const out = [" FAIL  src/a.test.ts [ src/a.test.ts ]", "SyntaxError: Unexpected token '}'", "      Tests  2 failed (2)"].join(String.fromCharCode(10));
+    expect(redVerdict({ passed: false, out, noRun }).ok).toBe(false);
+  });
 });
