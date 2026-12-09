@@ -85,7 +85,7 @@ describe("requiredChecks and missingChecks", () => {
   it("needs factory/review on a risk-high build PR and the architect on a risk-high spec PR", () => {
     expect(requiredChecks({ labels: [{ name: "factory" }], headRefName: "factory/2" })).toEqual([]);
     expect(requiredChecks({ labels: [{ name: "risk:high" }], headRefName: "factory/2" }, ["security"])).toEqual(["security", "factory/review"]);
-    expect(requiredChecks({ labels: [{ name: "risk-high" }], headRefName: "spec/2" })).toEqual(["architect"]);
+    expect(requiredChecks({ labels: [{ name: "risk-high" }], headRefName: "spec/2" })).toEqual(["factory/architect"]);
   });
 
   it("counts only passing checks whose name contains the requirement", () => {
@@ -120,6 +120,27 @@ describe("land on a risk-high PR (mycrm #22)", () => {
     );
     expect((await land(22, opts(gh))).ok).toBe(true);
     expect(calls.at(-1)).toContain("--match-head-commit 42cb457");
+  });
+});
+
+describe("land and review verdicts (mycrm #33)", () => {
+  it("refuses a PR the architect or reviewer asked to change, or that needs a human", async () => {
+    for (const label of ["architect-changes-needed", "review-changes-needed", "needs-human"]) {
+      const { gh, calls } = fakeGh([{ headRefOid: "a1", mergeStateStatus: "CLEAN", labels: [{ name: label }], statusCheckRollup: green }]);
+      const r = await land(33, opts(gh));
+      expect(r).toMatchObject({ ok: false, why: expect.stringContaining(label) });
+      expect(calls.some((c) => c.startsWith("pr merge"))).toBe(false);
+    }
+  });
+
+  it("needs a passing factory/architect status on a risk-high spec PR; a green architect job is not enough", async () => {
+    const job = check("Factory 1: architect review", "architect / architect", "SUCCESS");
+    const failing = fakeGh([{ headRefOid: "a1", headRefName: "spec/7", mergeStateStatus: "CLEAN", labels: [{ name: "risk-high" }], statusCheckRollup: [job, status("factory/architect", "FAILURE")] }]);
+    expect((await land(33, opts(failing.gh))).why).toMatch(/a check failed/);
+    const missing = fakeGh([{ headRefOid: "a1", headRefName: "spec/7", mergeStateStatus: "CLEAN", labels: [{ name: "risk-high" }], statusCheckRollup: [job] }]);
+    expect((await land(33, { ...opts(missing.gh), startMinutes: -1 })).why).toMatch(/required check\(s\) did not pass on a1: factory\/architect/);
+    const ok = fakeGh([{ headRefOid: "a1", headRefName: "spec/7", mergeStateStatus: "CLEAN", labels: [{ name: "risk-high" }], statusCheckRollup: [job, status("factory/architect", "SUCCESS")] }]);
+    expect((await land(33, opts(ok.gh))).ok).toBe(true);
   });
 });
 

@@ -140,6 +140,12 @@ jobs:
           fi
           if [ "$V" = "changes-needed" ]; then gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label architect-changes-needed
           else gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label architect-changes-needed > /dev/null 2>&1 || true; fi
+          # The verdict as a commit status, so a green job never reads as an approved design (needs statuses: write).
+          case "$V" in
+            looks-good|approved) STATE=success ;;
+            *) STATE=failure ;;
+          esac
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/$(git rev-parse HEAD)" -f state="$STATE" -f context="factory/architect"             -f description="Architect: $V" -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > /dev/null             || echo "::warning::Could not set the factory/architect status: give the caller statuses: write"
 
       - name: Metrics (architect)
         if: always() && steps.architect.outcome != 'skipped'
