@@ -30,11 +30,16 @@ function stripCommentsAndStrings(sql) {
     .replace(/'(?:[^']|'')*'/g, "''");
 }
 
+// Privileges and trigger, rule and policy definitions name truncate or delete without running them, and are
+// recreatable (an append-only audit log revokes truncate and adds a "before truncate" trigger: mycrm #50).
+const NOT_A_WRITE = /^(grant|revoke|create\s+(or\s+replace\s+)?(constraint\s+|event\s+)?trigger|create\s+(or\s+replace\s+)?rule|(create|alter)\s+policy)\b/i;
+const BLOCK_LEAD = /^((begin|then|else|loop)\s+)+/i;
+
 const matching = (text) =>
   text
     .split(";")
     .map((s) => s.trim())
-    .filter((s) => s && PATTERNS.some((p) => p.test(s)));
+    .filter((s) => s && !NOT_A_WRITE.test(s.replace(BLOCK_LEAD, "")) && PATTERNS.some((p) => p.test(s)));
 
 export function destructiveStatements(sql) {
   const inDo = doBodies(sql).flatMap((body) => matching(body.replace(/--[^\n]*/g, "").replace(/'/g, " ")));
