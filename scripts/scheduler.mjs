@@ -4,6 +4,7 @@
 // (FC_SPEC_IN_ACTIONS=on) it also starts specs for `autopilot` issues whose dependencies have approved specs,
 // counted against MAX_PARALLEL like builds (from Family Guardian's scheduler).
 // Env: GH_TOKEN, GITHUB_REPOSITORY, MAX_PARALLEL, WEB_LANES, MIN_QUEUE, DRY_RUN, FC_SPEC_IN_ACTIONS.
+import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { riskOf } from "./risk-tier.mjs";
@@ -22,16 +23,11 @@ const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 
 const ghJson = (...args) => JSON.parse(gh(...args) || "null");
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
 
-// Same lookup as the build: the change folder added by the spec commit for this issue.
+// The build's own lookup (change-for.sh): the folder the spec commit "spec: ... (#N)" added, else the proposal
+// that says "Implements #N" (specs merged in a batch). Without it, deps, Touches and the lane would be unknown.
 function changeFolderFor(issue) {
   try {
-    const out = git("log", "-E", `--grep=^spec: .*\\(#${issue}\\)( \\(#[0-9]+\\))?$`, "--format=", "--name-only", "--", "openspec/changes");
-    const counts = new Map();
-    for (const path of out.split("\n")) {
-      const m = path.match(/^openspec\/changes\/([^/]+)\//);
-      if (m && m[1] !== "archive") counts.set(m[1], (counts.get(m[1]) || 0) + 1);
-    }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    return execFileSync("bash", [join(import.meta.dirname, "change-for.sh"), String(issue)], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim() || null;
   } catch {
     return null;
   }
