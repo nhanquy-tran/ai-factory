@@ -23,4 +23,5 @@ Facts that make multi-tenant Postgres apps leak data or break. Every agent reads
 - `timestamptz` comes back as a JS `Date`, and `date` as a `Date` at local midnight: return `date` columns as text (`to_char` or `::text`) when the day matters.
 - Always use parameters (`$1`), never string-built SQL. Identifiers that must vary go through an allowlist.
 - A `Pool` client from `pool.connect()` must be released in `finally`, including after a failed `ROLLBACK`.
+- Every `Pool` needs `pool.on('error', ...)` (log it, keep running). An idle client the server terminates (`57P01`, e.g. a restart or failover) emits `error` on the pool, and with no listener Node crashes the process. Test it by emitting `error` on the pool.
 - pgvector: pass vectors as the text form `'[0.1,0.2,...]'` (or use the `pgvector` package's `toSql`); `<=>` is cosine distance, so similarity is `1 - distance`. HNSW indexes need `create index ... using hnsw (embedding vector_cosine_ops)`.

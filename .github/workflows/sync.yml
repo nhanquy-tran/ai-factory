@@ -4,6 +4,8 @@ name: sync
 # (paths.append_only in the app config, e.g. the i18n dictionary) conflict once one of them merges. After each
 # push to main this merges main into every conflicting factory PR, keeps both sides in those files,
 # typechecks and pushes. Any other conflict, or a failed typecheck, is left to the gate with a comment.
+# It also merges main into factory PRs that are behind main and have a failed check, since main may hold the fix
+# (mycrm #52 waited on #54), keeps their review verdict and re-dispatches the checks.
 
 on:
   workflow_call:
@@ -33,7 +35,6 @@ jobs:
           git config user.name "$FC_GIT_NAME"
           git config user.email "factory@users.noreply.github.com"
           APPEND_ONLY="${FC_APPEND_ONLY//,/ }"
-          [ -z "$APPEND_ONLY" ] && { echo "No append-only files configured" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
           PRS=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefName -q '.[] | select(.headRefName | startswith("factory/")) | "\(.number) \(.headRefName)"')
           echo "$PRS" | while read -r PR BRANCH; do
             [ -z "$PR" ] && continue
@@ -42,7 +43,28 @@ jobs:
               STATE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json mergeable -q .mergeable)
               [ "$STATE" != "UNKNOWN" ] && break; sleep 6
             done
-            [ "$STATE" = "CONFLICTING" ] || continue
+            if [ "$STATE" = "MERGEABLE" ]; then
+              git merge-base --is-ancestor origin/main "origin/$BRANCH" && continue
+              FAILED=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json statusCheckRollup -q '[.statusCheckRollup[] | select((.context // .name) != "factory/review" and (.context // .name) != "factory/architect") | select((.conclusion // .state) as $c | ["FAILURE","ERROR","TIMED_OUT","CANCELLED"] | index($c))] | length')
+              [ "${FAILED:-0}" -gt 0 ] || continue
+              git checkout -q -B "$BRANCH" "origin/$BRANCH"
+              if git merge -q --no-edit origin/main && git push -q origin "HEAD:$BRANCH"; then
+                OLD=$(git rev-parse HEAD^1)
+                gh api "repos/${GITHUB_REPOSITORY}/commits/${OLD}/status" --jq '[.statuses[] | select(.context == "factory/review")] | first | "\(.state)\t\(.description)\t\(.target_url)"' \
+                  | while IFS=$'\t' read -r S D U; do
+                      gh api "repos/${GITHUB_REPOSITORY}/statuses/$(git rev-parse HEAD)" -f state="$S" -f context="factory/review" -f description="${D:0:100} (kept after sync with main)" -f target_url="$U" > /dev/null || true
+                    done
+                gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" || echo "Could not dispatch CI"
+                [ "${FC_EVALS:-off}" = on ] && { gh workflow run factory-evals.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" -f mode=replay || true; }
+                [ "${FC_PRODUCT_CHECK:-off}" = on ] && { gh workflow run factory-product.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" || true; }
+                echo "#$PR: merged main after a failed check; checks dispatched" >> "$GITHUB_STEP_SUMMARY"
+              else
+                git merge --abort 2>/dev/null; git reset -q --hard "origin/$BRANCH"
+                echo "#$PR: failed check, but main could not be merged by the workflow token" >> "$GITHUB_STEP_SUMMARY"
+              fi
+              continue
+            fi
+            [ "$STATE" = "CONFLICTING" ] && [ -n "$APPEND_ONLY" ] || continue
             git checkout -q -B "$BRANCH" "origin/$BRANCH"
             if git merge -q --no-edit origin/main; then continue; fi
             CONFLICTS=$(git diff --name-only --diff-filter=U)
