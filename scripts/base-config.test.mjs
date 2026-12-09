@@ -54,7 +54,25 @@ describe("base-config.sh", { timeout: 60_000 }, () => {
     expect(existsSync(join(work, ".factory/overlay/architect.md"))).toBe(false);
   });
 
-  it("fails when the base branch has no config", () => {
+  it("fails when the base branch does not exist", () => {
     expect(() => run([join(work, "cfg.yml")], { BASE_REF: "nope" })).toThrow();
+  });
+
+  it("uses the PR's config on the first adoption, when the base branch has none yet", () => {
+    git(remote, "checkout", "-q", "-b", "bare");
+    git(remote, "rm", "-rq", ".factory");
+    commit(remote, "no factory yet");
+    git(work, "fetch", "-q", "origin", "bare");
+    const out = run([join(work, "cfg.yml")], { BASE_REF: "bare" });
+    expect(out).toMatch(/first adoption/);
+    expect(readFileSync(join(work, "cfg.yml"), "utf8")).toMatch(/provider: deepseek/);
+  });
+
+  it("still fails on the first adoption when the PR has no config either", () => {
+    git(remote, "checkout", "-q", "-b", "bare");
+    git(remote, "rm", "-rq", ".factory");
+    commit(remote, "no factory yet");
+    rmSync(join(work, ".factory/config.yml"));
+    expect(() => run([join(work, "cfg.yml")], { BASE_REF: "bare" })).toThrow();
   });
 });

@@ -11,6 +11,13 @@ OUT="${1:?usage: base-config.sh <out.yml> [--overlays]}"
 BASE="${BASE_REF:-main}"
 git fetch -q --depth 50 origin "$BASE" 2>/dev/null || true
 if ! git show "origin/$BASE:.factory/config.yml" > "$OUT" 2>/dev/null; then
+  # The adoption PR is the one that adds the config: with no config on an existing base branch there is nothing a
+  # PR could loosen, so its own config is used (mycrm#1, 9 Dec 2026). A missing base branch still fails.
+  if git rev-parse -q --verify "origin/$BASE^{commit}" > /dev/null && [ -f .factory/config.yml ]; then
+    cp .factory/config.yml "$OUT"
+    echo "::notice::.factory/config.yml is not on $BASE yet (first adoption): using this PR's config"
+    exit 0
+  fi
   echo "::error::.factory/config.yml is missing on $BASE"
   exit 1
 fi
