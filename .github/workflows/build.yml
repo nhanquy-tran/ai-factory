@@ -466,7 +466,8 @@ jobs:
         id: gate
         if: always() && steps.tests.outcome == 'success'
         run: |
-          if (eval "$FC_CHECK") > /tmp/check.log 2>&1 && bash .factory/core/scripts/pack-gates.sh >> /tmp/check.log 2>&1 && (eval "$FC_BUILD") > /tmp/build.log 2>&1; then
+          # A fresh database: a migration the developer edited after applying it runs as written (mycrm #271).
+          if bash .factory/core/scripts/pg-reset.sh > /tmp/check.log 2>&1 && (eval "$FC_CHECK") >> /tmp/check.log 2>&1 && bash .factory/core/scripts/pack-gates.sh >> /tmp/check.log 2>&1 && (eval "$FC_BUILD") > /tmp/build.log 2>&1; then
             echo "result=pass" >> "$GITHUB_OUTPUT"
           else
             echo "result=fail" >> "$GITHUB_OUTPUT"
@@ -548,8 +549,10 @@ jobs:
           done < /tmp/test-files.txt
           PROTECTED=$(git diff --cached --name-status "${{ steps.tests.outputs.sha }}" | node .factory/core/scripts/protected-paths.mjs || true)
           FILES=$(tr '\n' ' ' < /tmp/test-files.txt)
+          # A fresh database: a migration the debugger edited after applying it runs as written (mycrm #271).
+          RESET=0; bash .factory/core/scripts/pg-reset.sh > /tmp/pg-reset.log 2>&1 || { RESET=1; cp /tmp/pg-reset.log /tmp/check.log; cat /tmp/pg-reset.log; }
           if ${FC_TEST_RUN:-npx vitest run} $FILES > /tmp/green.log 2>&1; then G="pass"; else G="fail (after debugging)"; tail -n 40 /tmp/green.log; fi
-          if (eval "$FC_CHECK") > /tmp/check.log 2>&1 && bash .factory/core/scripts/pack-gates.sh >> /tmp/check.log 2>&1 && (eval "$FC_BUILD") > /tmp/build.log 2>&1; then C="pass"; else C="fail (after debugging)"; fi
+          if [ "$RESET" = 0 ] && cp /tmp/pg-reset.log /tmp/check.log && (eval "$FC_CHECK") >> /tmp/check.log 2>&1 && bash .factory/core/scripts/pack-gates.sh >> /tmp/check.log 2>&1 && (eval "$FC_BUILD") > /tmp/build.log 2>&1; then C="pass"; else C="fail (after debugging)"; fi
           tail -n 40 /tmp/check.log /tmp/build.log > /tmp/gate-tail.txt 2>/dev/null || true
           node .factory/core/scripts/coverage-table.mjs > /tmp/coverage.md 2>/dev/null || rm -f /tmp/coverage.md
           if [ -n "$PROTECTED" ]; then echo "guard=fail (debugger touched protected: $(echo $PROTECTED))" >> "$GITHUB_OUTPUT"
