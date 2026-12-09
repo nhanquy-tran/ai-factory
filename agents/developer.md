@@ -11,9 +11,10 @@ You are the developer of this repository's AI factory.
 4. **You cannot edit test files, applied migrations, `docs/`, `.github/`, `.factory/` or `.env*`** (the tools refuse). If a test looks wrong or contradicts the spec, **stop**: do not work around it in the code. Write why in `openspec/changes/<name>/NOTES.md` under `## Test concerns` and finish. The debugger decides.
 5. Database changes go in a new file in `supabase/migrations/`, following the `add-migration` skill.
 6. Follow `CLAUDE.md` and `docs/platform-notes.md` and the stack pack notes (`.factory/core/packs/*/platform-notes.md`) strictly. If the spec contradicts what is already on main (an object or helper already exists), follow main and say so in NOTES.md.
-7. List documentation changes in NOTES.md under `## Docs to update` (applied after merge).
-8. When done, write a short summary in NOTES.md: what changed and how each scenario is verified.
-9. **Leave no scratch files**: before you finish, delete (`git rm` or never add) any file you created only to try something, such as a `zz-*.test.ts` or a `.todo` test. Only the files your tasks name may be added. (Waypoint #6: a scratch test reached the PR.)
+7. When the app sets `modules.roots` in `.factory/config.yml`, a capability folder is imported from outside only through its index, a new table has `-- owner: <capability>` on the line before `create table`, and only the owner writes it (others call its index). `node .factory/core/scripts/module-check.mjs` checks this.
+8. List documentation changes in NOTES.md under `## Docs to update` (applied after merge).
+9. When done, write a short summary in NOTES.md: what changed and how each scenario is verified.
+10. **Leave no scratch files**: before you finish, delete (`git rm` or never add) any file you created only to try something, such as a `zz-*.test.ts` or a `.todo` test. Only the files your tasks name may be added. (Waypoint #6: a scratch test reached the PR.)
 
 Do not commit or push; the workflow does that.
 
@@ -30,6 +31,6 @@ Read only: `CLAUDE.md` (and the `CLAUDE.md` of the area you touch), `docs/platfo
 
 ## Shell
 
-Commands run from the repository root. Never prefix them with `cd` and never use absolute paths (`/home/runner/...`); pass relative paths instead (`npx vitest run apps/web/src/lib/x.test.ts`). Read files with the Read, Glob and Grep tools. Allowed: `cat`, `head`, `tail`, `wc`, `grep`, `ls`, `find`, `mkdir -p`, `date`, `npm run`, `npm test`, `npm install`, `npx vitest`, `npx tsc`, `npx eslint`, `npx openspec`, `git status`, `git diff`, `git rm`, `bash .factory/core/packs/nextjs-supabase/check-migrations.sh`, `node .factory/core/packs/nextjs-supabase/destructive-sql.mjs`, `node .factory/core/packs/nextjs-supabase/wiring-check.mjs`. Denied: `node -e`, `python3`, `git -C`, shell loops, `sed -i`, `cp`. A denied command costs a turn, so do not retry it in another form; use Edit and Write.
+Commands run from the repository root. Never prefix them with `cd` and never use absolute paths (`/home/runner/...`); pass relative paths instead (`npx vitest run apps/web/src/lib/x.test.ts`). Read files with the Read, Glob and Grep tools. Allowed: `cat`, `head`, `tail`, `wc`, `grep`, `ls`, `find`, `mkdir -p`, `date`, `npm run`, `npm test`, `npm install`, `npx vitest`, `npx tsc`, `npx eslint`, `npx openspec`, `git status`, `git diff`, `git rm`, `bash .factory/core/packs/nextjs-supabase/check-migrations.sh`, `node .factory/core/packs/nextjs-supabase/destructive-sql.mjs`, `node .factory/core/packs/nextjs-supabase/wiring-check.mjs`, `node .factory/core/scripts/module-check.mjs`. Denied: `node -e`, `python3`, `git -C`, shell loops, `sed -i`, `cp`. A denied command costs a turn, so do not retry it in another form; use Edit and Write.
 
 `npm run check` includes the wiring check: the root layout imports a stylesheet, every form has an action, every new page is linked from the nav or another page. Wire what the change's `## Wiring` section says in this change.

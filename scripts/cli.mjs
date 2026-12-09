@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { doctor, failed, setupRepo } from "./doctor.mjs";
 import { collect, postUsage, prForChange, sessionDirs } from "./claude-usage.mjs";
+import { land } from "./land.mjs";
 import { evidence, passed, runGates } from "./local-gates.mjs";
 import { CORE, FEATURE_CALLERS, REPO, init, writeAgents } from "./onboard.mjs";
 import { acquire, runInSlot } from "./slot.mjs";
@@ -47,6 +48,8 @@ const HELP = `AI factory (${REPO})
                 --base main  --tests <sha>  --change <name>  --no-red  --rerun  --post <pr> (evidence, review, in-review label, laptop steps)
   agents      rewrite .claude/agents pointers from .factory/config.yml (models.local)
   eval        the spec gate or coverage eval with the app's settings   spec <change> | coverage <change> <tests...>
+  land        merge a green PR like a merge queue: update it from main once, wait for its checks, squash-merge that head
+                <pr> [--repo owner/name]
   start       mark an issue as being built locally (board column in-progress)   <issue>
   slot        run a heavy command when a build slot is free (at most local.max_builds at once, all worktrees)
                 [--max N] -- <command...>     e.g. slot -- ./gradlew :feature:today:testDebugUnitTest
@@ -172,6 +175,15 @@ export function main(argv, root = process.cwd()) {
     const r = spawnSync(process.execPath, [join(CORE, "scripts/factory-eval.mjs"), ...opts._.slice(1)], { cwd: root, stdio: "inherit", env: process.env });
     return r.status ?? 1;
   }
+  if (cmd === "land") {
+    const repo = opts.repo ?? originRepo(root);
+    const pr = Number(opts._[1]);
+    if (!repo || !pr) throw new Error("usage: ai-factory land <pr> [--repo owner/name]");
+    return land(pr, { repo, gh: (args) => ghRun(args) }).then((r) => {
+      console.log(r.why);
+      return r.ok ? 0 : 1;
+    });
+  }
   if (cmd === "start") {
     const repo = opts.repo ?? originRepo(root);
     const issue = Number(opts._[1]);
@@ -205,7 +217,7 @@ export function main(argv, root = process.cwd()) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
-    process.exit(main(process.argv.slice(2), resolve(process.cwd())));
+    process.exit(await main(process.argv.slice(2), resolve(process.cwd())));
   } catch (e) {
     console.error(`error: ${e.message}`);
     process.exit(2);
