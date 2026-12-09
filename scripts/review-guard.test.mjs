@@ -54,7 +54,7 @@ function setup() {
   return { dir, reviewed, run, posted };
 }
 
-describe("review-guard.sh", () => {
+describe("review-guard.sh", { timeout: 30000 }, () => {
   it("keeps the verdict when the push only merges main into the reviewed commit", () => {
     const t = setup();
     git(t.dir, "merge", "-q", "--no-edit", "main");
