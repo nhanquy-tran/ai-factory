@@ -38,3 +38,25 @@ describe("keepBoth", () => {
     expect(keepBoth("<<<<<<< ours\na\n=======\nb\n")).toBeNull();
   });
 });
+
+describe("keepBoth with additionsOnly", () => {
+  it("keeps exports both branches inserted at the same place (mycrm barrel index.ts)", () => {
+    const text = ["export * from './a';", "<<<<<<< HEAD", "export * from './deals';", "||||||| base", "=======", "export * from './tags';", ">>>>>>> main", ""].join("\n");
+    expect(keepBoth(text, { additionsOnly: true })).toBe(["export * from './a';", "export * from './deals';", "export * from './tags';", ""].join("\n"));
+  });
+
+  it("refuses blocks where both sides changed existing lines, or without the base section", () => {
+    const changed = ["<<<<<<< HEAD", "  <Route path='/a' element={<A2 />} />", "||||||| base", "  <Route path='/a' element={<A />} />", "=======", "  <Route path='/a' element={<A3 />} />", ">>>>>>> main"].join("\n");
+    expect(keepBoth(changed, { additionsOnly: true })).toBeNull();
+    const noBase = ["<<<<<<< HEAD", "x", "=======", "y", ">>>>>>> main"].join("\n");
+    expect(keepBoth(noBase, { additionsOnly: true })).toBeNull();
+    expect(keepBoth(noBase)).toBe("x\ny");
+  });
+});
+
+describe("keepBoth with Windows line endings", () => {
+  it("reads conflict markers that end in CR", () => {
+    const text = ["a", "<<<<<<< HEAD", "x", "||||||| base", "=======", "y", ">>>>>>> main", ""].join("\r\n");
+    expect(keepBoth(text, { additionsOnly: true })).not.toBeNull();
+  });
+});

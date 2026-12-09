@@ -87,13 +87,12 @@ describe("plan", () => {
     expect(d.map((x) => x.start)).toEqual([true, true]);
   });
 
-  it("holds the database lane until a migration PR is merged, but frees a web lane when its build ends", () => {
-    const busy = [
-      { touches: [], lane: "database", running: false },
-      { touches: [], lane: "web", running: false },
-    ];
-    const d = plan({ ready: [issue(1, { lane: "database" }), issue(2), issue(3)], busy, isDone: none });
-    expect(d.map((x) => x.note)).toEqual(["queued: database lane full", "build started (web lane)", "build started (web lane)"]);
+  it("frees the database lane once a migration PR is open, and holds it while a database build runs", () => {
+    const open = [{ touches: [], lane: "database", running: false }, { touches: [], lane: "web", running: false }];
+    expect(plan({ ready: [issue(1, { lane: "database" }), issue(2)], busy: open, isDone: none }).map((x) => x.note))
+      .toEqual(["build started (database lane)", "build started (web lane)"]);
+    const running = [{ touches: [], lane: "database", running: true }];
+    expect(plan({ ready: [issue(1, { lane: "database" })], busy: running, isDone: none })[0].note).toBe("queued: database lane full");
   });
 });
 

@@ -455,7 +455,11 @@ jobs:
           tail -n 40 /tmp/check.log /tmp/build.log > /tmp/gate-tail.txt 2>/dev/null || true
           node .factory/core/scripts/coverage-table.mjs > /tmp/coverage.md 2>/dev/null || rm -f /tmp/coverage.md
           if [ -n "$PROTECTED" ]; then echo "guard=fail (debugger touched protected: $(echo $PROTECTED))" >> "$GITHUB_OUTPUT"
-          elif [ -n "$CHANGED" ]; then echo "guard=arbitrated (debugger changed:$CHANGED)" >> "$GITHUB_OUTPUT"
+          elif [ -n "$CHANGED" ]; then
+            # Harmless edits (no assertion changed or removed, no test removed or skipped) pass; others need a person.
+            TD=$(git diff --cached -U0 "${{ steps.tests.outputs.sha }}" -- $CHANGED | node .factory/core/scripts/test-diff-check.mjs)
+            if [ "$TD" = harmless ]; then echo "guard=pass (debugger edited tests without changing an assertion:$CHANGED)" >> "$GITHUB_OUTPUT"
+            else echo "guard=arbitrated (debugger changed:$CHANGED; $(echo "$TD" | head -3 | tr '\n' ' '))" >> "$GITHUB_OUTPUT"; fi
           else echo "guard=pass" >> "$GITHUB_OUTPUT"; fi
           echo "green=$G" >> "$GITHUB_OUTPUT"
           echo "gate=$C" >> "$GITHUB_OUTPUT"
