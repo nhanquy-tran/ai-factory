@@ -20,7 +20,7 @@ export function dependsOn(issueBody, proposal) {
   return [...new Set(numbers)].sort((a, b) => a - b);
 }
 
-// Migrations must be newer than main when they merge, so database builds run one at a time.
+// Database builds have their own lane; migrations that main overtakes are renamed by sync (renumber-migrations.mjs).
 // UI work runs in the web lanes; `scheduler.web_paths` (a regex) says what UI work is for the app's stack.
 export const DEFAULT_WEB_PATHS = "\\.tsx\\b|apps/web/";
 export const webPaths = () => process.env.FC_WEB_PATHS || DEFAULT_WEB_PATHS;
@@ -36,8 +36,8 @@ export function laneLimits(webLanes = 2, sharedLanes = 1) {
 }
 
 // Decides which ready issues start now. `ready` is oldest first; each has number, deps, touches, lane.
-// `busy` lists builds that run or wait for the gate: { touches, lane, running }. Only running builds use
-// a lane slot, except database builds, which hold their lane until merged (migration order).
+// `busy` lists builds that run or wait for the gate: { touches, lane, running }. Only running builds use a lane
+// slot: a database build frees its lane once its PR is open (mycrm: holding it until merge serialised half the queue).
 // Labels that mark an issue risk-high by hand or from the product map (risk:high).
 export const RISK_LABELS = ["risk-high", "risk:high"];
 
@@ -55,7 +55,7 @@ export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, share
   const taken = new Set();
   for (const b of busy) {
     if (b.running) running++;
-    if (b.running || b.lane === "database") used[b.lane]++;
+    if (b.running) used[b.lane]++;
     for (const t of b.touches) if (!appendOnly.includes(t)) taken.add(t);
   }
   const decisions = [];
