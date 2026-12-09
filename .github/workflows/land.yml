@@ -30,6 +30,8 @@ jobs:
           FACTORY_REF: ${{ inputs.factory_ref }}
         run: |
           rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          # The CLI imports the core's runtime dependencies (yaml): mycrm's first run failed without them.
+          npm ci --prefix .factory/core --omit=dev --no-audit --no-fund --ignore-scripts
           yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
           node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
       - name: Land ready factory PRs
