@@ -63,6 +63,8 @@ export const DEFAULTS = {
   // `pages` under `url` in Chromium. Runs nightly, by hand, and on PRs that are risk-high or touch `ui_paths`.
   // AI evals (features.evals, workflow evals.yml, scripts/eval-gate.mjs): `command` runs the golden set and writes
   // `results` ({ cases: [{ suite, id, tags, runs: [bool] }] }); EVAL_MODE is replay on PRs, live nightly.
+  // Auto-land (features.auto_land, workflow land.yml): checks a factory build PR also needs before it is merged.
+  land: { require: [] },
   evals: { command: "", results: "evals/results.json", golden: "evals/golden", min_pass: 0.9, suites: {}, must_pass_tags: ["injection"], nightly_runs: 3, secrets: [] },
   product: { services: [], url: "http://localhost:3000", pages: ["/"], ui_paths: [], setup: "", storage_state: "", ignore_console: "" },
   // web_paths: regex for UI work (web lanes); shared_lanes: builds outside UI and migrations that may run together.
@@ -79,6 +81,7 @@ export const DEFAULTS = {
     claude_fixer: false,
     product_check: false,
     evals: false,
+    auto_land: false,
   },
 };
 
@@ -187,6 +190,7 @@ export function loadConfig(raw) {
   if (!isObject(ev.suites) || !Object.values(ev.suites).every(rate)) problems.push("evals.suites must map suite names to a minimum pass rate from 0 to 1");
   if (!Array.isArray(ev.must_pass_tags) || ev.must_pass_tags.some((t) => typeof t !== "string" || !/^[\w:-]+$/.test(t))) problems.push("evals.must_pass_tags must be a list of tags");
   if (!Number.isInteger(ev.nightly_runs) || ev.nightly_runs < 1 || ev.nightly_runs > 10) problems.push("evals.nightly_runs must be a whole number from 1 to 10");
+  if (!Array.isArray(config.land?.require) || config.land.require.some((t) => typeof t !== "string" || !t.trim() || t.includes(","))) problems.push("land.require must be a list of check names, e.g. [security]");
   if (!Array.isArray(ev.secrets) || ev.secrets.some((t) => typeof t !== "string" || !/^[A-Z_][A-Z0-9_]*$/.test(t) || t === "GITHUB_TOKEN")) problems.push("evals.secrets must list secret names, e.g. [ANTHROPIC_API_KEY]");
   if (config.features.evals && !ev.command) problems.push("features.evals needs evals.command (runs the golden set, writes evals.results)");
   const pr = config.product;
@@ -298,6 +302,8 @@ export function envLines(config, repoName = "") {
     FC_EVAL_NIGHTLY_RUNS: String(c.evals.nightly_runs),
     FC_EVAL_SECRETS: list(c.evals.secrets),
     FC_PRODUCT_CHECK: onOff(c.features.product_check),
+    FC_AUTO_LAND: onOff(c.features.auto_land),
+    FC_LAND_REQUIRE: list(c.land.require),
     FC_PRODUCT_SERVICES: c.product.services.join(" "),
     FC_PRODUCT_URL: c.product.url,
     FC_PRODUCT_PAGES: list(c.product.pages),

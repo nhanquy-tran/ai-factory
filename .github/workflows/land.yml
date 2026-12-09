@@ -1,0 +1,44 @@
+name: land
+
+# Reusable auto-land (features.auto_land, opt-in per app). Merges factory build PRs that are ready: every check
+# finished green, no hold label (needs-human, review-/architect-changes-needed, on-hold). Each goes through
+# `ai-factory land`: update from main once, wait for the checks on the new head, require factory/review (and the
+# risk gate), plus land.require, then squash-merge that exact head. Spec PRs are never auto-landed.
+# Needs FACTORY_TOKEN: merges and branch updates by the workflow token start no workflows, so CI would never run
+# on an updated PR and nothing would react to the merge.
+
+on:
+  workflow_call:
+    inputs:
+      factory_ref: { type: string, default: v1 }
+    secrets:
+      FACTORY_TOKEN: { required: false }
+
+jobs:
+  land:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_TOKEN || github.token }}
+      HAS_PAT: ${{ secrets.FACTORY_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .factory
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          yq -o=json '.' .factory/config.yml > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Land ready factory PRs
+        run: |
+          if [ "${FC_AUTO_LAND:-off}" != on ]; then echo "features.auto_land is off" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          if [ "$HAS_PAT" != true ]; then
+            echo "::error::Auto-land needs the FACTORY_TOKEN secret (a merge by the workflow token starts no CI, sync or scheduler)."; exit 1
+          fi
+          CODE=0
+          node .factory/core/bin/ai-factory.mjs land --ready --repo "$GITHUB_REPOSITORY" --require "${FC_LAND_REQUIRE:-}" > "$RUNNER_TEMP/land.txt" 2>&1 || CODE=$?
+          cat "$RUNNER_TEMP/land.txt"; { echo '```'; cat "$RUNNER_TEMP/land.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $CODE

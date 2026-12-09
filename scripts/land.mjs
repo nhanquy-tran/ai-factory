@@ -56,6 +56,18 @@ export function requiredChecks({ labels = [], headRefName = "" }, require = []) 
 
 // Labels that mean a reviewer or a gate said no; they stop land whatever the checks say.
 export const BLOCKING_LABELS = ["architect-changes-needed", "review-changes-needed", "needs-human"];
+// Factory build PRs auto-land may merge, oldest first: not draft, no hold label, every check finished green.
+// Spec PRs stay with a person: merging a spec is the approval of what gets built.
+export const HOLD_LABELS = [...BLOCKING_LABELS, "on-hold"];
+export function landCandidates(prs = []) {
+  return prs
+    .filter((p) => p.headRefName?.startsWith("factory/") && !p.isDraft)
+    .filter((p) => !(p.labels ?? []).some((l) => HOLD_LABELS.includes(l.name ?? l)))
+    .filter((p) => checksState(p.statusCheckRollup) === "pass")
+    .map((p) => p.number)
+    .sort((a, b) => a - b);
+}
+
 export const blockingLabels = (labels = []) => labels.map((l) => l.name ?? l).filter((l) => BLOCKING_LABELS.includes(l));
 
 // Required names (case-insensitive substrings of the check name) with no passing check yet.
