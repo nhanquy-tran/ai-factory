@@ -52,6 +52,15 @@ describe("factory-eval coverage", () => {
   });
 });
 
+// mycrm #263: a MODIFIED scenario from another capability had no test; the test writer now gets the full list.
+describe("factory-eval scenarios", () => {
+  it("lists every scenario with its capability, across capabilities", () => {
+    put("openspec/changes/c/specs/evidence/spec.md", "## MODIFIED Requirements\n\n### Requirement: EVD-71 Upload\nThe system SHALL keep it.\n\n#### Scenario: Upload is rolled back on failure\n- **WHEN** x\n- **THEN** y\n");
+    const out = execFileSync(process.execPath, [script, "scenarios", "c"], { cwd: root, encoding: "utf8" });
+    expect(out.split("\n").filter(Boolean).sort()).toEqual(["- cap: New behaviour", "- cap: Old behaviour kept", "- evidence: Upload is rolled back on failure"]);
+  });
+});
+
 // PulsePath #81, 1 Dec 2026: a MODIFIED requirement restates its old scenarios without `File:` lines; their tests
 // live in files the change does not touch, so the gate reported them missing.
 describe("factory-eval coverage of a MODIFIED requirement without File: lines", { timeout: 60_000 }, () => {
