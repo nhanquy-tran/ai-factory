@@ -3,7 +3,8 @@ name: land
 # Reusable auto-land (features.auto_land, opt-in per app). Merges factory build PRs that are ready: every check
 # finished green, no hold label (needs-human, review-/architect-changes-needed, on-hold). Each goes through
 # `ai-factory land`: update from main once, wait for the checks on the new head, require factory/review (and the
-# risk gate), plus land.require, then squash-merge that exact head. Spec PRs are never auto-landed.
+# risk gate), plus land.require, then squash-merge that exact head. Spec PRs land only with land.specs on and
+# factory/architect passed.
 # Needs FACTORY_TOKEN: merges and branch updates by the workflow token start no workflows, so CI would never run
 # on an updated PR and nothing would react to the merge.
 
@@ -46,6 +47,7 @@ jobs:
             echo "::error::Auto-land needs the FACTORY_TOKEN secret (a merge by the workflow token starts no CI, sync or scheduler)."; exit 1
           fi
           CODE=0
-          node .factory/core/bin/ai-factory.mjs land --ready --repo "$GITHUB_REPOSITORY" --require "${FC_LAND_REQUIRE:-}" > "$RUNNER_TEMP/land.txt" 2>&1 || CODE=$?
+          SPECS=(); [ "${FC_LAND_SPECS:-off}" = on ] && SPECS=(--specs)
+          node .factory/core/bin/ai-factory.mjs land --ready --repo "$GITHUB_REPOSITORY" --require "${FC_LAND_REQUIRE:-}" "${SPECS[@]}" > "$RUNNER_TEMP/land.txt" 2>&1 || CODE=$?
           cat "$RUNNER_TEMP/land.txt"; { echo '```'; cat "$RUNNER_TEMP/land.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $CODE

@@ -331,6 +331,9 @@ describe("auto-land config", () => {
     expect(envLines(config)).toContain("FC_AUTO_LAND=on");
     expect(envLines(config)).toContain("FC_LAND_REQUIRE=security,e2e");
     expect(envLines(loadConfig({}).config)).toContain("FC_AUTO_LAND=off");
+    expect(envLines(loadConfig({}).config)).toContain("FC_LAND_SPECS=off");
+    expect(envLines(loadConfig({ land: { specs: true } }).config)).toContain("FC_LAND_SPECS=on");
+    expect(loadConfig({ land: { specs: "yes" } }).problems).toEqual(["land.specs must be true or false"]);
     expect(loadConfig({ land: { require: "security" } }).problems).toEqual(["land.require must be a list of check names, e.g. [security]"]);
   });
 });
