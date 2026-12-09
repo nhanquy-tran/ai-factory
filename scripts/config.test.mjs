@@ -73,6 +73,7 @@ describe("loadConfig", () => {
       claude_fixer: false,
       product_check: false,
       evals: false,
+      auto_land: false,
     });
   });
 
@@ -322,3 +323,14 @@ describe("postgres for builds", () => {
   });
 });
 
+
+describe("auto-land config", () => {
+  it("is off by default and exports the required checks", () => {
+    const { config, problems } = loadConfig({ features: { auto_land: true }, land: { require: ["security", "e2e"] } });
+    expect(problems).toEqual([]);
+    expect(envLines(config)).toContain("FC_AUTO_LAND=on");
+    expect(envLines(config)).toContain("FC_LAND_REQUIRE=security,e2e");
+    expect(envLines(loadConfig({}).config)).toContain("FC_AUTO_LAND=off");
+    expect(loadConfig({ land: { require: "security" } }).problems).toEqual(["land.require must be a list of check names, e.g. [security]"]);
+  });
+});

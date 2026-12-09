@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checksState, land, missingChecks, requiredChecks, runsState } from "./land.mjs";
+import { checksState, land, missingChecks, requiredChecks, runsState, landCandidates } from "./land.mjs";
 
 const run = (status, conclusion) => ({ __typename: "CheckRun", status, conclusion });
 
@@ -144,3 +144,24 @@ describe("land and review verdicts (mycrm #33)", () => {
   });
 });
 
+
+describe("landCandidates", () => {
+  const green = [{ __typename: "CheckRun", name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }, { __typename: "StatusContext", context: "factory/review", state: "SUCCESS" }];
+  const pr = (number, extra = {}) => ({ number, headRefName: `factory/${number}`, isDraft: false, labels: [], statusCheckRollup: green, ...extra });
+
+  it("picks green factory build PRs without hold labels, oldest first", () => {
+    const prs = [
+      pr(9),
+      pr(3),
+      pr(4, { headRefName: "spec/4" }),
+      pr(5, { isDraft: true }),
+      pr(6, { labels: [{ name: "on-hold" }] }),
+      pr(7, { labels: [{ name: "review-changes-needed" }] }),
+      pr(8, { labels: [{ name: "needs-human" }] }),
+      pr(10, { statusCheckRollup: [{ __typename: "CheckRun", name: "ci", status: "IN_PROGRESS", conclusion: null }] }),
+      pr(11, { statusCheckRollup: [{ __typename: "StatusContext", context: "factory/review", state: "FAILURE" }] }),
+      pr(12, { statusCheckRollup: [] }),
+    ];
+    expect(landCandidates(prs)).toEqual([3, 9]);
+  });
+});
