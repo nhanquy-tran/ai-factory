@@ -8,14 +8,16 @@ import { pathToFileURL } from "node:url";
 
 export const MISSING_CODE = /Failed to resolve import|Cannot find module|does not provide an export named|Failed to load url|is not exported by|has no exported member|Module not found/;
 
-export function redVerdict({ passed, out = "", noRun = "" }) {
+export function redVerdict({ passed, out: raw = "", noRun = "" }) {
   if (passed) return { ok: false, text: "fail (tests already pass without the implementation)" };
+  // CI output is coloured: a colour code before "Tests" hid the summary line (mycrm #251).
+  const out = raw.replace(/(?:\x1b|\^\[)\[[0-9;]*m/g, "");
   const lines = out.split("\n");
   const missing = lines.some((l) => MISSING_CODE.test(l));
   const rest = lines.filter((l) => !MISSING_CODE.test(l)).join("\n");
   // A load error counts only when a file did not load, or no test ran: a SyntaxError thrown inside a test that ran
   // (`res.json()` on a 404 page) is an ordinary red failure (mycrm #231).
-  const fileDidNotLoad = /FAIL\s+\S+\s+\[\s*[^\]]+\]|Failed to load|No test files found|Transform failed/.test(rest);
+  const fileDidNotLoad = /^\s*FAIL\s.*\[\s*[^\]\s]+\s*\]\s*$|Failed to load|No test files found|Transform failed/m.test(rest);
   const testsRan = /^\s*Tests\s+.*\b\d+\s+(failed|passed)/m.test(out);
   if (noRun && new RegExp(noRun).test(rest) && (fileDidNotLoad || !testsRan)) return { ok: false, text: "fail (tests do not run, see the run log)" };
   return { ok: true, text: missing ? "pass (tests fail before implementation: they import code the build has not written yet)" : "pass (tests fail before implementation)" };

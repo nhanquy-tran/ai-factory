@@ -34,4 +34,16 @@ describe("redVerdict", () => {
     const out = [" FAIL  src/a.test.ts [ src/a.test.ts ]", "SyntaxError: Unexpected token '}'", "      Tests  2 failed (2)"].join(String.fromCharCode(10));
     expect(redVerdict({ passed: false, out, noRun }).ok).toBe(false);
   });
+
+  it("reads vitest's coloured CI output (mycrm #251)", () => {
+    const e = "\u001b";
+    const ran = [
+      `${e}[41m${e}[1m FAIL ${e}[22m${e}[49m ${e}[30m${e}[46m api ${e}[49m${e}[39m src/describe.db.test.ts${e}[2m > ${e}[22mCUS-21 stores a proposal`,
+      `${e}[31m${e}[1mSyntaxError${e}[22m: Unexpected non-whitespace character after JSON at position 4${e}[39m`,
+      `${e}[2m      Tests ${e}[22m ${e}[1m${e}[31m11 failed${e}[39m${e}[22m${e}[2m | ${e}[22m${e}[1m${e}[32m1 passed${e}[39m${e}[22m${e}[90m (12)${e}[39m`,
+    ].join("\n");
+    expect(redVerdict({ passed: false, out: ran, noRun }).ok).toBe(true);
+    const notLoaded = [`${e}[41m${e}[1m FAIL ${e}[22m${e}[49m ${e}[30m${e}[46m api ${e}[49m${e}[39m src/a.test.ts ${e}[2m[ src/a.test.ts ]${e}[22m`, "SyntaxError: Unexpected token '}'", "      Tests  2 failed (2)"].join("\n");
+    expect(redVerdict({ passed: false, out: notLoaded, noRun }).ok).toBe(false);
+  });
 });
