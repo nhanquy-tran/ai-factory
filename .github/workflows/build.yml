@@ -75,15 +75,35 @@ jobs:
           echo "FACTORY_CONFIG_JSON=$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup
 
+      # The risk tier comes first: models.build_high picks the model of a risky build.
+      - name: Risk tier
+        id: risk
+        run: |
+          CHANGE=$(bash .factory/core/scripts/change-for.sh "$ISSUE")
+          LABELS=$(gh issue view "$ISSUE" --json labels -q '[.labels[].name] | join(",")')
+          RISK=normal
+          if [ -n "$CHANGE" ]; then
+            RISK=$(node --input-type=module -e 'import { riskOf } from "./.factory/core/scripts/risk-tier.mjs"; console.log(riskOf({ change: process.argv[1], labels: process.argv[2].split(",") }).risky ? "high" : "normal");' "$CHANGE" "$LABELS")
+          fi
+          if [[ ",$LABELS," == *",risk-high,"* || ",$LABELS," == *",risk:high,"* ]]; then RISK=high; fi
+          echo "risk=$RISK" >> "$GITHUB_OUTPUT"
+          echo "Risk tier: $RISK" >> "$GITHUB_STEP_SUMMARY"
+
       # Claude Code reads ANTHROPIC_BASE_URL; Claude's background (haiku) calls go to deepseek-flash.
       - name: Model provider and agent prompts
         id: prompts
         env:
+          RISK: ${{ steps.risk.outputs.risk }}
           VAR_PROVIDER: ${{ vars.FACTORY_BUILD_PROVIDER }}
           VAR_BUILD_MODEL: ${{ vars.FACTORY_BUILD_MODEL }}
           VAR_CLAUDE_MODEL: ${{ vars.FACTORY_CLAUDE_MODEL }}
         run: |
           PROVIDER="${VAR_PROVIDER:-$FC_BUILD_PROVIDER}"
+          # A repo variable FACTORY_BUILD_PROVIDER overrides everything; otherwise risky builds use models.build_high.
+          if [ -z "$VAR_PROVIDER" ] && [ "$RISK" = "high" ] && [ -n "$FC_BUILD_HIGH_PROVIDER" ]; then
+            PROVIDER="$FC_BUILD_HIGH_PROVIDER"; FC_BUILD_MODEL="$FC_BUILD_HIGH_MODEL"; VAR_BUILD_MODEL=""; VAR_CLAUDE_MODEL=""
+            echo "Risk high: models.build_high ($PROVIDER, $FC_BUILD_MODEL)" >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "PROVIDER=$PROVIDER" >> "$GITHUB_ENV"
           if [ "$PROVIDER" = "deepseek" ]; then
             BUILD_MODEL="${VAR_BUILD_MODEL:-$FC_BUILD_MODEL}"
@@ -133,11 +153,7 @@ jobs:
           git config user.name "$FC_GIT_NAME"
           git config user.email "factory@users.noreply.github.com"
           # The change folder is the one added by the spec commit for this issue ("spec: ... (#N)").
-          CHANGE=$(git log -E --grep "^spec: .*\(#${ISSUE}\)( \(#[0-9]+\))?$" --format= --name-only -- openspec/changes \
-            | grep -oE '^openspec/changes/[^/]+' | grep -v '/archive$' | sed 's#.*/##' | sort | uniq -c | sort -rn | head -1 | awk '{print $2}' || true)
-          if [ -z "$CHANGE" ]; then
-            CHANGE=$(grep -rlE "^(Implements|Issue).*#${ISSUE}([^0-9]|$)" openspec/changes --include=proposal.md | grep -v /archive/ | head -1 | xargs -r dirname | xargs -r basename || true)
-          fi
+          CHANGE=$(bash .factory/core/scripts/change-for.sh "$ISSUE")
           echo "Change for #${ISSUE}: ${CHANGE:-none}"
           if [ -z "$CHANGE" ]; then
             gh issue comment "$ISSUE" --body "Factory: no approved OpenSpec change references #${ISSUE}. Write and merge its spec first."
@@ -146,12 +162,8 @@ jobs:
           fi
           echo "name=$CHANGE" >> "$GITHUB_OUTPUT"
           echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
-          # Risk tier before the archive moves the change folder; a risky build gets two review stages.
-          LABELS=$(gh issue view "$ISSUE" --json labels -q '[.labels[].name] | join(",")')
-          RISK=$(node --input-type=module -e 'import { riskOf } from "./.factory/core/scripts/risk-tier.mjs"; console.log(riskOf({ change: process.argv[1], labels: process.argv[2].split(",") }).risky ? "high" : "normal");' "$CHANGE" "$LABELS")
-          if [[ ",$LABELS," == *",risk-high,"* ]]; then RISK=high; fi
-          echo "risk=$RISK" >> "$GITHUB_OUTPUT"
-          echo "Risk tier: $RISK" >> "$GITHUB_STEP_SUMMARY"
+          # The risk tier (step "Risk tier", read before the archive moves the change folder): two review stages when high.
+          echo "risk=${{ steps.risk.outputs.risk }}" >> "$GITHUB_OUTPUT"
           git checkout -b "factory/${ISSUE}"
           gh issue edit "$ISSUE" --remove-label ready --remove-label build-now --add-label in-progress
 
@@ -191,6 +203,13 @@ jobs:
         env:
           EXEC_FILE: ${{ steps.test_writer.outputs.execution_file }}
         run: bash .factory/core/scripts/post-metrics.sh test-writer "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+
+      # A Claude subscription limit is not a defect: re-queue the issue for after the reset (scheduler, label usage-limit).
+      - name: Usage limit (test-writer)
+        if: always() && env.PROVIDER == 'anthropic' && steps.test_writer.outcome == 'failure'
+        env:
+          EXEC_FILE: ${{ steps.test_writer.outputs.execution_file }}
+        run: bash .factory/core/scripts/usage-limit-requeue.sh "$EXEC_FILE" test-writer
 
       # Full mode: hidden acceptance tests are checked to fail now, then removed from the tree until after
       # the build, so the developer never sees them.
@@ -289,6 +308,13 @@ jobs:
           EXEC_FILE: ${{ steps.developer.outputs.execution_file }}
         run: bash .factory/core/scripts/post-metrics.sh developer "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
 
+      # A Claude subscription limit is not a defect: re-queue the issue for after the reset (scheduler, label usage-limit).
+      - name: Usage limit (developer)
+        if: always() && env.PROVIDER == 'anthropic' && steps.developer.outcome == 'failure'
+        env:
+          EXEC_FILE: ${{ steps.developer.outputs.execution_file }}
+        run: bash .factory/core/scripts/usage-limit-requeue.sh "$EXEC_FILE" developer
+
       - name: Lint auto-fix
         if: always() && steps.tests.outcome == 'success' && env.FC_LINT_FIX != ''
         continue-on-error: true
@@ -338,7 +364,7 @@ jobs:
         id: debugger
         timeout-minutes: ${{ fromJSON(env.FC_TIMEOUT_DEBUGGER || '15') }}
         if: >-
-          always() && steps.tests.outcome == 'success' && steps.guard.outputs.result == 'pass' &&
+          always() && steps.tests.outcome == 'success' && steps.guard.outputs.result == 'pass' && env.LIMITED != 'true' &&
           (steps.green.outputs.result != 'pass' || steps.gate.outputs.result != 'pass')
         continue-on-error: true
         uses: anthropics/claude-code-action@v1
@@ -374,6 +400,13 @@ jobs:
         env:
           EXEC_FILE: ${{ steps.debugger.outputs.execution_file }}
         run: bash .factory/core/scripts/post-metrics.sh debugger "$ISSUE" "$EXEC_FILE" "$MODEL" "$PROVIDER"
+
+      # A Claude subscription limit is not a defect: re-queue the issue for after the reset (scheduler, label usage-limit).
+      - name: Usage limit (debugger)
+        if: always() && env.PROVIDER == 'anthropic' && steps.debugger.outcome == 'failure'
+        env:
+          EXEC_FILE: ${{ steps.debugger.outputs.execution_file }}
+        run: bash .factory/core/scripts/usage-limit-requeue.sh "$EXEC_FILE" debugger
 
       - name: "Gates after debugging"
         id: regate
@@ -506,7 +539,7 @@ jobs:
 
       - name: Archive when every gate passes
         id: verify
-        if: always() && steps.tests.outcome == 'success'
+        if: always() && steps.tests.outcome == 'success' && env.LIMITED != 'true'
         env:
           HIDDEN: ${{ steps.hidden.outputs.result }}
         run: |
@@ -534,7 +567,7 @@ jobs:
 
       - name: Open PR with evidence
         id: pr
-        if: always() && steps.tests.outcome == 'success'
+        if: always() && steps.tests.outcome == 'success' && env.LIMITED != 'true'
         env:
           CHANGE: ${{ steps.change.outputs.name }}
           STARTED: ${{ steps.change.outputs.started }}
@@ -570,7 +603,7 @@ jobs:
           if [ -n "$PR" ]; then gh workflow run factory-review.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" -f risk="$RISK" || echo "Could not dispatch the review"; fi
 
       - name: Flag failure on the issue
-        if: failure() && steps.tests.outcome != 'success' && steps.change.outputs.name != ''
+        if: failure() && steps.tests.outcome != 'success' && steps.change.outputs.name != '' && env.LIMITED != 'true'
         run: |
           gh issue comment "$ISSUE" --body "Factory run failed before tests were written: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           gh issue edit "$ISSUE" --remove-label in-progress --add-label needs-human

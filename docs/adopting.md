@@ -62,8 +62,9 @@ spec: {}                         # spec gate overrides; see "Spec gate rules" be
 postgres: { tenant_column: workspace_id }   # node-postgres pack: column every table needs ("" skips it)
 models:
   build: { provider: deepseek, model: deepseek-v4-pro, min_balance_usd: 5 }
+  build_high: { provider: anthropic, model: claude-sonnet-5-5 }   # optional: risk-high builds on Claude (CLAUDE_CODE_OAUTH_TOKEN or CLAUDE_API_KEY)
   review: { provider: anthropic, model: claude-sonnet-5-5 }
-scheduler: { enabled: true, max_parallel: 3, web_lanes: 2, min_queue: 5 }
+scheduler: { enabled: true, max_parallel: 3, web_lanes: 2, min_queue: 5 }   # max_parallel 1-10; lanes: database 1, shared shared_lanes, web web_lanes
 dashboard: { colour: "#2f8f6b" }
 features:                        # Family Guardian's extras, all off by default
   full_mode_label: false         # a `full-mode` issue label builds (and specs) that issue in full mode

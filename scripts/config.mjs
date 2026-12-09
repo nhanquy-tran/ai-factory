@@ -38,6 +38,8 @@ export const DEFAULTS = {
   spec: {},
   models: {
     build: { provider: "deepseek", model: "deepseek-v4-pro", min_balance_usd: 5 },
+    // Risk-high builds on another model, e.g. { provider: anthropic, model: claude-sonnet-5-5 }; empty = models.build.
+    build_high: { provider: "", model: "" },
     review: { provider: "anthropic", model: "claude-sonnet-5-5" },
     // Claude Code model per role for desktop agents (`ai-factory agents`), e.g. { developer: sonnet, spec-writer: opus }.
     local: {},
@@ -159,6 +161,11 @@ export function loadConfig(raw) {
   else if (config.traceability.id) {
     try { new RegExp(config.traceability.id); } catch { problems.push("traceability.id is not a valid regular expression"); }
   }
+  if (!["", "deepseek", "anthropic"].includes(config.models.build_high.provider)) problems.push("models.build_high.provider must be deepseek, anthropic or empty");
+  if (config.models.build_high.provider && !config.models.build_high.model) problems.push("models.build_high needs a model, e.g. claude-sonnet-5-5");
+  if (!Number.isInteger(config.scheduler.max_parallel) || config.scheduler.max_parallel < 1 || config.scheduler.max_parallel > 10) {
+    problems.push("scheduler.max_parallel must be a whole number from 1 to 10");
+  }
   if (typeof config.postgres.tenant_column !== "string" || !/^([a-z_][a-z0-9_]*)?$/.test(config.postgres.tenant_column)) {
     problems.push("postgres.tenant_column must be a lower-case column name such as workspace_id, or empty");
   }
@@ -256,6 +263,8 @@ export function envLines(config, repoName = "") {
     FC_BUILD_PROVIDER: c.models.build.provider,
     FC_BUILD_MODEL: c.models.build.model,
     FC_MIN_BALANCE: String(c.models.build.min_balance_usd),
+    FC_BUILD_HIGH_PROVIDER: c.models.build_high.provider,
+    FC_BUILD_HIGH_MODEL: c.models.build_high.model,
     FC_REVIEW_PROVIDER: c.models.review.provider,
     FC_REVIEW_MODEL: c.models.review.model,
     FC_SCHEDULER: c.scheduler.enabled ? "on" : "off",
