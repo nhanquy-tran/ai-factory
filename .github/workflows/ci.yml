@@ -35,6 +35,33 @@ jobs:
           docker run --rm -e SHELLCHECK_OPTS="-S warning" -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.7 -color \
             .github/workflows/*.yml templates/app/.github/workflows/*.yml
 
+  # The product check end to end on a tiny compose stack (nginx): a good page passes, a missing page fails.
+  product-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Fixture app
+        run: |
+          mkdir -p "$RUNNER_TEMP/app/site" && cd "$RUNNER_TEMP/app"
+          printf '<!doctype html><title>Fixture</title><h1>Contacts</h1>' > site/index.html
+          printf 'services:\n  web:\n    image: nginx:alpine\n    ports: ["8088:80"]\n    volumes: ["./site:/usr/share/nginx/html:ro"]\n' > compose.yml
+          git init -q && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+      - name: Good page passes
+        working-directory: ${{ runner.temp }}/app
+        env: { REPORT: "off", FC_PRODUCT_SERVICES: web, FC_PRODUCT_URL: "http://localhost:8088", FC_PRODUCT_PAGES: "/", OUT: out-pass }
+        run: bash "$GITHUB_WORKSPACE/scripts/product-check.sh"
+      - name: Missing page fails
+        working-directory: ${{ runner.temp }}/app
+        env: { REPORT: "off", FC_PRODUCT_SERVICES: web, FC_PRODUCT_URL: "http://localhost:8088", FC_PRODUCT_PAGES: "/,/missing", OUT: out-fail }
+        run: |
+          if bash "$GITHUB_WORKSPACE/scripts/product-check.sh"; then echo "::error::a missing page passed"; exit 1; fi
+          jq -e '.[1].ok == false and .[0].ok == true' out-fail/results.json
+          ls out-fail/*.png
+
   # A new app onboarded end to end with this commit's CLI: init (with the real openspec install), doctor,
   # actionlint on the generated workflows, the pack gate on the app, and a second init that changes nothing.
   # Once for an npm app (Next.js + Supabase) and once for a Gradle app (Android).
