@@ -23,7 +23,7 @@ Open the PR, let CI pass (the `factory` job is the spec gate and pack CI), merge
 
 Public repo without a `FACTORY_TOKEN` (a PAT with repo and workflow scopes): GitHub holds the PR's own `pull_request` CI for your approval, because the workflow token opened it. The build dispatches CI on its branch anyway, and `factory/review` reports on the PR, so you can gate without approving; a `FACTORY_TOKEN` removes the wait.
 
-`init` options: `--full` (full mode and its agents), `--feature watchdog,evidence,docs_job,architecture_check,spec_in_actions,claude_fixer`, `--ref v1.2.0` (pin a release), `--dry-run`, `--no-install` (skip `npm install -D @fission-ai/openspec`). What it detects: the app name, the packs (`next` or `supabase/` → `nextjs-supabase`, `wxt` → `extension-wxt`, `settings.gradle(.kts)` or `gradlew` → `android-compose`), the check/build/typecheck commands from `package.json` scripts (`./gradlew check` and `./gradlew assembleDebug` for Gradle), ESLint, the web root (`apps/web/src`, `src` or `.`) and the migrations folder. A package.json with scripts of its own keeps an app on npm even if it also has Gradle files. It patches an existing `ci.yml` (dispatch trigger, `pull-requests: read`, factory job) and prints a TODO when it cannot do that safely.
+`init` options: `--full` (full mode and its agents), `--feature watchdog,evidence,docs_job,architecture_check,spec_in_actions,claude_fixer`, `--ref v1.2.0` (pin a release), `--dry-run`, `--no-install` (skip `npm install -D @fission-ai/openspec`). What it detects: the app name, the packs (`next` or `supabase/` → `nextjs-supabase`, `wxt` → `extension-wxt`, `settings.gradle(.kts)` or `gradlew` → `android-compose`; no `supabase/` but `packages/db/migrations`, `db/migrations`, `migrations/` or a `pg`/`postgres` dependency → `node-postgres`), the check/build/typecheck commands from `package.json` scripts (`./gradlew check` and `./gradlew assembleDebug` for Gradle), ESLint, the web root (`apps/web/src`, `src` or `.`) and the migrations folder. A package.json with scripts of its own keeps an app on npm even if it also has Gradle files. It patches an existing `ci.yml` (dispatch trigger, `pull-requests: read`, factory job) and prints a TODO when it cannot do that safely.
 
 ## Reference: what init writes, and why
 
@@ -59,6 +59,7 @@ risk:
   sensitive: [auth, profiles]    # capabilities that always get the architect and two review stages
   new_capability_is_risky: true  # false for a greenfield app: a new capability alone no longer needs the risky design sections
 spec: {}                         # spec gate overrides; see "Spec gate rules" below
+postgres: { tenant_column: workspace_id }   # node-postgres pack: column every table needs ("" skips it)
 models:
   build: { provider: deepseek, model: deepseek-v4-pro, min_balance_usd: 5 }
   review: { provider: anthropic, model: claude-sonnet-5-5 }

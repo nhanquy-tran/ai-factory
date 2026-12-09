@@ -37,7 +37,7 @@ Family Guardian's extras are behind switches in `features` (all off by default):
 agents/              core role prompts (spec writer, architect, test writer, developer, debugger, verifier, reviewers,
                      docs writer, architecture steward)
 packs/<stack>/       stack packs: extra gates, CI checks, rules and platform notes (nextjs-supabase, extension-wxt,
-                     android-compose)
+                     android-compose, node-postgres)
 scripts/             gates, evals, scheduler, metrics, config loader, with tests
 dashboard/           the control pane (GitHub Pages)
 templates/app/       caller workflows and config for an app

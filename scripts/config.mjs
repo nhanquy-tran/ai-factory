@@ -51,6 +51,8 @@ export const DEFAULTS = {
   traceability: { id: "" },
   // android-compose pack privacy gate: modules allowed to hold network code, and whether src/main may log.
   android: { network_modules: [], no_logging: false },
+  // node-postgres pack: the tenant column every table needs (empty skips that check; RLS and a policy stay required).
+  postgres: { tenant_column: "workspace_id" },
   // web_paths: regex for UI work (web lanes); shared_lanes: builds outside UI and migrations that may run together.
   scheduler: { enabled: true, max_parallel: 3, web_lanes: 2, shared_lanes: 1, web_paths: "\\.tsx\\b|apps/web/", min_queue: 5 },
   dashboard: { colour: "#2457d6" },
@@ -157,6 +159,9 @@ export function loadConfig(raw) {
   else if (config.traceability.id) {
     try { new RegExp(config.traceability.id); } catch { problems.push("traceability.id is not a valid regular expression"); }
   }
+  if (typeof config.postgres.tenant_column !== "string" || !/^([a-z_][a-z0-9_]*)?$/.test(config.postgres.tenant_column)) {
+    problems.push("postgres.tenant_column must be a lower-case column name such as workspace_id, or empty");
+  }
   if (!Array.isArray(config.android.network_modules) || config.android.network_modules.some((m) => typeof m !== "string" || /[,\n\r]/.test(m))) {
     problems.push("android.network_modules must be a list of module paths, e.g. [data/ai-summary]");
   }
@@ -237,6 +242,7 @@ export function envLines(config, repoName = "") {
     FC_TRACE_ID: c.traceability.id,
     FC_ANDROID_NETWORK_MODULES: list(c.android.network_modules),
     FC_ANDROID_NO_LOGGING: onOff(c.android.no_logging),
+    FC_TENANT_COLUMN: c.postgres.tenant_column,
     FC_TOOLS_EXTRA: extraTools(c),
     FC_SECURITY_SECRETS: c.security.secrets,
     FC_SECURITY_DEPENDENCIES: c.security.dependencies,
