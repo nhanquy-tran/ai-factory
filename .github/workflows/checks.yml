@@ -32,9 +32,12 @@ jobs:
       - name: Spec eval for every change in this PR
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           export MODE="$FC_MODE"
-          CHANGES=$(git diff --name-only "$BASE"...HEAD -- openspec/changes | grep -v '^openspec/changes/archive/' | cut -d/ -f3 | sort -u)
+          # Only this PR's own changes: HEAD is GitHub's merge with the current main, which also holds changes merged since BASE (mycrm #202).
+          MAIN=$(git merge-base "origin/${GITHUB_BASE_REF}" "$HEAD_SHA" 2>/dev/null || echo "$BASE")
+          CHANGES=$(git diff --name-only "$MAIN" "$HEAD_SHA" -- openspec/changes | grep -v '^openspec/changes/archive/' | cut -d/ -f3 | sort -u)
           if [ -z "$CHANGES" ]; then echo "No OpenSpec change in this PR" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           FAIL=0
           for c in $CHANGES; do

@@ -595,7 +595,17 @@ jobs:
           AR="skipped (a gate did not pass)"
           if [ "$FULL_OK" = 1 ] && [[ "$GATE" == pass* && "$GREEN" == pass* ]] && [[ "$GUARD" == pass* || "$GUARD" == arbitrated* ]]; then
             git add -A
-            if npx openspec archive "$CHANGE" -y > /tmp/archive.log 2>&1; then AR="pass (specs updated)"; else AR="fail (see the run log)"; cat /tmp/archive.log; fi
+            BEFORE=$(node .factory/core/scripts/valid-changes.mjs "$CHANGE" || true)
+            if npx openspec archive "$CHANGE" -y > /tmp/archive.log 2>&1; then
+              AR="pass (specs updated)"
+              # A merged spec may MODIFY a requirement of this change; archiving can make that spec invalid on main (mycrm #200, #209).
+              AFTER=$(node .factory/core/scripts/valid-changes.mjs "$CHANGE" || true)
+              BROKE=$(comm -23 <(echo "$BEFORE" | sort) <(echo "$AFTER" | sort) | grep . | tr '\n' ' ' || true)
+              if [ -n "$BROKE" ]; then
+                AR="fail (archiving breaks other open changes: ${BROKE}; align their MODIFIED requirements with the archived specs in this PR)"
+                for c in $BROKE; do npx openspec validate "$c" --strict --no-interactive || true; done
+              fi
+            else AR="fail (see the run log)"; cat /tmp/archive.log; fi
           fi
           echo "archive=$AR" >> "$GITHUB_OUTPUT"
 
