@@ -62,6 +62,45 @@ jobs:
           jq -e '.[1].ok == false and .[0].ok == true' out-fail/results.json
           ls out-fail/*.png
 
+  # The AI eval gate end to end on a fake app: its command writes results; an injection case failing must block.
+  eval-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Fixture app
+        run: |
+          mkdir -p "$RUNNER_TEMP/app/evals" && cd "$RUNNER_TEMP/app"
+          cat > evals/run.mjs <<'EOF'
+          // Fake eval runner: writes one result per golden case; FAIL_INJECTION makes the injection case fail once.
+          import { writeFileSync } from "node:fs";
+          const runs = Number(process.env.EVAL_RUNS || 1);
+          const all = (ok) => Array.from({ length: runs }, (_, i) => ok || i > 0);
+          writeFileSync("evals/results.json", JSON.stringify({ cases: [
+            { suite: "extraction", id: "m1", tags: [], runs: all(true) },
+            { suite: "safety", id: "inj1", tags: ["injection"], runs: all(!process.env.FAIL_INJECTION) },
+          ] }));
+          console.log("mode", process.env.EVAL_MODE, "runs", runs);
+          EOF
+      - name: Passing evals pass
+        working-directory: ${{ runner.temp }}/app
+        env: { REPORT: "off", MODE: live, FC_EVAL_NIGHTLY_RUNS: "3", FC_EVAL_COMMAND: "node evals/run.mjs", FC_EVAL_MUST_PASS_TAGS: injection, FC_EVAL_SUITES: '{"extraction":0.9}' }
+        run: |
+          CODE=0; bash "$GITHUB_WORKSPACE/scripts/eval-check.sh" > out.txt || CODE=$?
+          cat out.txt
+          [ "$CODE" = 0 ] && grep -q "mode live runs 3" out.txt
+      - name: A failing injection case blocks
+        working-directory: ${{ runner.temp }}/app
+        env: { REPORT: "off", MODE: live, FC_EVAL_NIGHTLY_RUNS: "3", FC_EVAL_COMMAND: "FAIL_INJECTION=1 node evals/run.mjs", FC_EVAL_MUST_PASS_TAGS: injection }
+        run: |
+          CODE=0; bash "$GITHUB_WORKSPACE/scripts/eval-check.sh" > out.txt || CODE=$?
+          cat out.txt
+          if [ "$CODE" = 0 ]; then echo "::error::a failing injection case passed"; exit 1; fi
+          grep -q "safety/inj1: tagged injection, must pass every run" out.txt
+
   # A new app onboarded end to end with this commit's CLI: init (with the real openspec install), doctor,
   # actionlint on the generated workflows, the pack gate on the app, and a second init that changes nothing.
   # Once for an npm app (Next.js + Supabase) and once for a Gradle app (Android).

@@ -71,6 +71,9 @@ export function localChecks(root) {
     if (config.packs.includes("nextjs-supabase")) out.push(warn("node-postgres and nextjs-supabase both check migrations: keep one"));
   }
 
+  if (config.features.evals && config.evals.golden && !existsSync(join(root, config.evals.golden))) {
+    out.push(warn(`evals.golden ${config.evals.golden} does not exist yet: the golden-set guard has nothing to protect`));
+  }
   if (config.features.product_check && !["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"].some((f) => existsSync(join(root, f)))) {
     out.push(fail("features.product_check is on but there is no compose file at the root: the product check runs docker compose up"));
   }

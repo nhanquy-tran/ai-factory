@@ -72,6 +72,7 @@ describe("loadConfig", () => {
       architecture_check: false,
       claude_fixer: false,
       product_check: false,
+      evals: false,
     });
   });
 
@@ -296,6 +297,18 @@ describe("product", () => {
     expect(envLines(on.config)).toEqual(expect.arrayContaining(["FC_PRODUCT_CHECK=on", "FC_PRODUCT_SERVICES=db api web", "FC_PRODUCT_URL=http://localhost:8090", "FC_PRODUCT_PAGES=/,/contacts", "FC_PRODUCT_UI_PATHS=apps/web"]));
     expect(loadConfig({ features: { product_check: true } }).problems).toEqual([expect.stringContaining("needs product.services")]);
     expect(loadConfig({ product: { url: "localhost", pages: ["contacts"], services: ["web; rm -rf"] } }).problems).toHaveLength(3);
+  });
+});
+
+describe("evals", () => {
+  it("is off by default, exported, and validated", async () => {
+    const { loadConfig, envLines } = await import("./config.mjs");
+    expect(envLines(loadConfig({}).config)).toEqual(expect.arrayContaining(["FC_EVALS=off", "FC_EVAL_MUST_PASS_TAGS=injection", "FC_EVAL_NIGHTLY_RUNS=3"]));
+    const on = loadConfig({ features: { evals: true }, evals: { command: "npm run evals", suites: { extraction: 0.9, safety: 1 }, secrets: ["ANTHROPIC_API_KEY"] } });
+    expect(on.problems).toEqual([]);
+    expect(envLines(on.config)).toEqual(expect.arrayContaining(["FC_EVALS=on", "FC_EVAL_COMMAND=npm run evals", 'FC_EVAL_SUITES={"extraction":0.9,"safety":1}', "FC_EVAL_SECRETS=ANTHROPIC_API_KEY"]));
+    expect(loadConfig({ features: { evals: true } }).problems).toEqual([expect.stringContaining("needs evals.command")]);
+    expect(loadConfig({ evals: { min_pass: 2, suites: { x: "high" }, nightly_runs: 0, secrets: ["GITHUB_TOKEN"] } }).problems).toHaveLength(4);
   });
 });
 

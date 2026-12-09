@@ -30,6 +30,7 @@ export const FEATURE_CALLERS = {
   architecture_check: "factory-architecture.yml",
   claude_fixer: "claude.yml",
   product_check: "factory-product.yml",
+  evals: "factory-evals.yml",
 };
 export const LIGHT_ROLES = ["architect", "debugger", "developer", "quality-reviewer", "spec-reviewer", "spec-writer", "test-writer"];
 export const FULL_ROLES = [...LIGHT_ROLES, "verifier", "docs-writer", "architecture-steward"];

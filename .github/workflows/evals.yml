@@ -1,0 +1,67 @@
+name: evals
+
+# Reusable AI eval gate (features.evals, decision 0014). Replay mode on PRs (recorded provider answers, no keys);
+# live mode nightly on main with the secrets named in evals.secrets, each case run evals.nightly_runs times.
+# The build dispatches it for factory PRs, whose workflow-token pushes start no workflows themselves.
+
+on:
+  workflow_call:
+    inputs:
+      factory_ref: { type: string, default: v1 }
+      pr: { type: string, default: "" }
+      mode: { type: string, default: replay }
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.pr != '' && format('refs/pull/{0}/head', inputs.pr) || '' }}
+          fetch-depth: 0
+      - name: Factory core and config
+        env:
+          FACTORY_REF: ${{ inputs.factory_ref }}
+        run: |
+          rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
+          # Config from main: a PR must not loosen the gate it is judged by.
+          BASE_REF=main bash .factory/core/scripts/base-config.sh "$RUNNER_TEMP/factory-config.yml"
+          yq -o=json '.' "$RUNNER_TEMP/factory-config.yml" > "$RUNNER_TEMP/factory-config.json"
+          node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
+      - name: Off
+        if: env.FC_EVALS != 'on'
+        run: echo "features.evals is off in .factory/config.yml on main" >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/setup
+        if: env.FC_EVALS == 'on'
+        with:
+          ignore-scripts: "true"
+      - name: App prepare step
+        if: env.FC_EVALS == 'on' && env.FC_PREPARE != ''
+        run: eval "$FC_PREPARE"
+      # Live mode only: the provider keys the app names in evals.secrets, never in replay (PR code runs there).
+      - name: Provider secrets
+        if: env.FC_EVALS == 'on' && inputs.mode == 'live' && inputs.pr == ''
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: |
+          for NAME in ${FC_EVAL_SECRETS//,/ }; do
+            VALUE=$(echo "$SECRETS_JSON" | jq -r --arg n "$NAME" '.[$n] // empty')
+            if [ -z "$VALUE" ]; then echo "::warning::secret $NAME is not set"; continue; fi
+            { echo "$NAME<<FACTORY_EOF"; echo "$VALUE"; echo "FACTORY_EOF"; } >> "$GITHUB_ENV"
+          done
+      - name: AI evals
+        if: env.FC_EVALS == 'on'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          MODE: ${{ inputs.pr == '' && inputs.mode || 'replay' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash .factory/core/scripts/eval-check.sh
+      - name: Results
+        if: always() && env.FC_EVALS == 'on' && hashFiles(env.FC_EVAL_RESULTS) != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: ${{ env.FC_EVAL_RESULTS }}
+          retention-days: 30

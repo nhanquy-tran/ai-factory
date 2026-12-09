@@ -61,6 +61,9 @@ export const DEFAULTS = {
   modules: { roots: [], aliases: {}, owners: false },
   // Product check (features.product_check, workflow product.yml): docker compose up `services`, run `setup`, open
   // `pages` under `url` in Chromium. Runs nightly, by hand, and on PRs that are risk-high or touch `ui_paths`.
+  // AI evals (features.evals, workflow evals.yml, scripts/eval-gate.mjs): `command` runs the golden set and writes
+  // `results` ({ cases: [{ suite, id, tags, runs: [bool] }] }); EVAL_MODE is replay on PRs, live nightly.
+  evals: { command: "", results: "evals/results.json", golden: "evals/golden", min_pass: 0.9, suites: {}, must_pass_tags: ["injection"], nightly_runs: 3, secrets: [] },
   product: { services: [], url: "http://localhost:3000", pages: ["/"], ui_paths: [], setup: "", storage_state: "", ignore_console: "" },
   // web_paths: regex for UI work (web lanes); shared_lanes: builds outside UI and migrations that may run together.
   scheduler: { enabled: true, max_parallel: 3, web_lanes: 2, shared_lanes: 1, web_paths: "\\.tsx\\b|apps/web/", min_queue: 5 },
@@ -75,6 +78,7 @@ export const DEFAULTS = {
     architecture_check: false,
     claude_fixer: false,
     product_check: false,
+    evals: false,
   },
 };
 
@@ -176,6 +180,15 @@ export function loadConfig(raw) {
   }
   if (!Array.isArray(config.modules.roots) || config.modules.roots.some((r) => typeof r !== "string" || r.includes(","))) problems.push("modules.roots must be a list of folders, e.g. [apps/api/src/capabilities, packages/*/src]");
   if (!isObject(config.modules.aliases) || Object.values(config.modules.aliases).some((v) => typeof v !== "string")) problems.push('modules.aliases must map import prefixes to folders, e.g. { "@db/": packages/db/src/ }');
+  const ev = config.evals;
+  const rate = (x) => typeof x === "number" && x >= 0 && x <= 1;
+  for (const k of ["command", "results", "golden"]) if (typeof ev[k] !== "string") problems.push(`evals.${k} must be a string`);
+  if (!rate(ev.min_pass)) problems.push("evals.min_pass must be a number from 0 to 1, e.g. 0.9");
+  if (!isObject(ev.suites) || !Object.values(ev.suites).every(rate)) problems.push("evals.suites must map suite names to a minimum pass rate from 0 to 1");
+  if (!Array.isArray(ev.must_pass_tags) || ev.must_pass_tags.some((t) => typeof t !== "string" || !/^[\w:-]+$/.test(t))) problems.push("evals.must_pass_tags must be a list of tags");
+  if (!Number.isInteger(ev.nightly_runs) || ev.nightly_runs < 1 || ev.nightly_runs > 10) problems.push("evals.nightly_runs must be a whole number from 1 to 10");
+  if (!Array.isArray(ev.secrets) || ev.secrets.some((t) => typeof t !== "string" || !/^[A-Z_][A-Z0-9_]*$/.test(t) || t === "GITHUB_TOKEN")) problems.push("evals.secrets must list secret names, e.g. [ANTHROPIC_API_KEY]");
+  if (config.features.evals && !ev.command) problems.push("features.evals needs evals.command (runs the golden set, writes evals.results)");
   const pr = config.product;
   const names = (v) => Array.isArray(v) && v.every((x) => typeof x === "string" && x && !x.includes(","));
   if (!names(pr.services) || pr.services.some((x) => !/^[\w.-]+$/.test(x))) problems.push("product.services must be a list of docker compose service names");
@@ -272,6 +285,15 @@ export function envLines(config, repoName = "") {
     FC_MODULE_ROOTS: list(c.modules.roots),
     FC_MODULE_ALIASES: JSON.stringify(c.modules.aliases),
     FC_MODULE_OWNERS: onOff(c.modules.owners),
+    FC_EVALS: onOff(c.features.evals),
+    FC_EVAL_COMMAND: c.evals.command,
+    FC_EVAL_RESULTS: c.evals.results,
+    FC_EVAL_GOLDEN: c.evals.golden,
+    FC_EVAL_MIN_PASS: String(c.evals.min_pass),
+    FC_EVAL_SUITES: JSON.stringify(c.evals.suites),
+    FC_EVAL_MUST_PASS_TAGS: list(c.evals.must_pass_tags),
+    FC_EVAL_NIGHTLY_RUNS: String(c.evals.nightly_runs),
+    FC_EVAL_SECRETS: list(c.evals.secrets),
     FC_PRODUCT_CHECK: onOff(c.features.product_check),
     FC_PRODUCT_SERVICES: c.product.services.join(" "),
     FC_PRODUCT_URL: c.product.url,
