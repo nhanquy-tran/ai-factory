@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checksState, land } from "./land.mjs";
+import { checksState, land, missingChecks, requiredChecks, runsState } from "./land.mjs";
 
 const run = (status, conclusion) => ({ __typename: "CheckRun", status, conclusion });
 
@@ -13,13 +13,14 @@ describe("checksState", () => {
   });
 });
 
-// A fake gh: each `pr view` returns the next state; other calls are recorded.
-function fakeGh(states) {
+// A fake gh: each `pr view` returns the next state; `api .../actions/runs` returns `runs`; other calls are recorded.
+function fakeGh(states, runs = []) {
   const calls = [];
   let i = 0;
   const gh = (args) => {
     calls.push(args.join(" "));
-    if (args[1] === "view") return JSON.stringify({ state: "OPEN", isDraft: false, ...states[Math.min(i++, states.length - 1)] });
+    if (args[1] === "view") return JSON.stringify({ state: "OPEN", isDraft: false, headRefName: "factory/2", labels: [], ...states[Math.min(i++, states.length - 1)] });
+    if (args[0] === "api") return JSON.stringify({ workflow_runs: runs });
     return "";
   };
   return { gh, calls };
@@ -62,3 +63,63 @@ describe("land", () => {
     }
   });
 });
+
+const wf = (name, status, conclusion, created_at = "2026-12-09T05:00:00Z") => ({ name, status, conclusion, created_at });
+const status = (context, state) => ({ __typename: "StatusContext", context, state });
+const check = (workflowName, name, conclusion) => ({ __typename: "CheckRun", workflowName, name, status: "COMPLETED", conclusion });
+
+describe("runsState", () => {
+  it("judges the latest run of each workflow", () => {
+    expect(runsState([])).toEqual({ state: "pass", names: [] });
+    expect(runsState([wf("CI", "completed", "cancelled", "2026-12-09T04:00:00Z"), wf("CI", "completed", "success")]).state).toBe("pass");
+    expect(runsState([wf("CI", "in_progress", null)])).toEqual({ state: "pending", names: ["CI"] });
+    expect(runsState([wf("CI", "completed", "failure")])).toEqual({ state: "fail", names: ["CI"] });
+  });
+
+  it("reports runs that wait for approval, which never appear as checks", () => {
+    expect(runsState([wf("CI", "completed", "success"), wf("Factory: security", "completed", "action_required"), wf("Deploy", "waiting", null)])).toEqual({ state: "approval", names: ["Factory: security", "Deploy"] });
+  });
+});
+
+describe("requiredChecks and missingChecks", () => {
+  it("needs factory/review on a risk-high build PR and the architect on a risk-high spec PR", () => {
+    expect(requiredChecks({ labels: [{ name: "factory" }], headRefName: "factory/2" })).toEqual([]);
+    expect(requiredChecks({ labels: [{ name: "risk:high" }], headRefName: "factory/2" }, ["security"])).toEqual(["security", "factory/review"]);
+    expect(requiredChecks({ labels: [{ name: "risk-high" }], headRefName: "spec/2" })).toEqual(["architect"]);
+  });
+
+  it("counts only passing checks whose name contains the requirement", () => {
+    const rollup = [status("factory/review", "SUCCESS"), check("Factory 1: architect review", "architect / architect", "SKIPPED")];
+    expect(missingChecks(rollup, ["factory/review", "architect", "security"])).toEqual(["architect", "security"]);
+  });
+});
+
+describe("land on a risk-high PR (mycrm #22)", () => {
+  it("does not merge while the PR's own runs wait for approval, even with factory/review green", async () => {
+    const { gh, calls } = fakeGh(
+      [{ headRefOid: "42cb457", mergeStateStatus: "CLEAN", labels: [{ name: "risk:high" }], statusCheckRollup: [status("factory/review", "SUCCESS"), check("CI", "check", "SUCCESS")] }],
+      [wf("CI", "completed", "success"), wf("Factory: security", "completed", "action_required"), wf("Factory 1: architect review", "completed", "action_required")],
+    );
+    const r = await land(22, opts(gh));
+    expect(r.ok).toBe(false);
+    expect(r.why).toMatch(/wait for approval and have not run: Factory: security, Factory 1: architect review/);
+    expect(calls.some((c) => c.startsWith("pr merge"))).toBe(false);
+  });
+
+  it("does not merge a risk-high build PR without a passing factory/review", async () => {
+    const { gh, calls } = fakeGh([{ headRefOid: "42cb457", mergeStateStatus: "CLEAN", labels: [{ name: "risk-high" }], statusCheckRollup: green }]);
+    const r = await land(22, { ...opts(gh), startMinutes: -1 });
+    expect(r).toMatchObject({ ok: false, why: expect.stringContaining("required check(s) did not pass on 42cb457: factory/review") });
+    expect(calls.some((c) => c.startsWith("pr merge"))).toBe(false);
+  });
+
+  it("merges once the review passed and every run finished green", async () => {
+    const { gh, calls } = fakeGh(
+      [{ headRefOid: "42cb457", mergeStateStatus: "CLEAN", labels: [{ name: "risk:high" }], statusCheckRollup: [status("factory/review", "SUCCESS"), ...green] }],
+      [wf("CI", "completed", "success"), wf("Factory: security", "completed", "success")],
+    );
+    expect((await land(22, opts(gh))).ok).toBe(true);
+    expect(calls.at(-1)).toContain("--match-head-commit 42cb457");
+  });
+});
+

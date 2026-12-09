@@ -10,8 +10,8 @@ on:
   workflow_call:
     inputs:
       pr: { type: string, required: true }
-      head_ref: { type: string, required: true }
-      base_sha: { type: string, required: true }
+      head_ref: { type: string, default: "" }   # empty (manual dispatch): read from the PR
+      base_sha: { type: string, default: "" }
       factory_ref: { type: string, default: v1 }
     secrets:
       CLAUDE_API_KEY: { required: false }
@@ -25,13 +25,20 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       PR: ${{ inputs.pr }}
-      HEAD_REF: ${{ inputs.head_ref }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Check out the PR
-        run: gh pr checkout "$PR"
+        env:
+          IN_HEAD_REF: ${{ inputs.head_ref }}
+          IN_BASE_SHA: ${{ inputs.base_sha }}
+        run: |
+          gh pr checkout "$PR"
+          # A manual dispatch passes only the PR number: the branch and base come from the PR (open or merged).
+          INFO=$(gh pr view "$PR" --json headRefName,baseRefOid)
+          echo "HEAD_REF=${IN_HEAD_REF:-$(echo "$INFO" | jq -r .headRefName)}" >> "$GITHUB_ENV"
+          echo "PR_BASE=${IN_BASE_SHA:-$(echo "$INFO" | jq -r .baseRefOid)}" >> "$GITHUB_ENV"
       - name: Factory core and config
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,9 +52,8 @@ jobs:
           echo "FACTORY_CONFIG_JSON=$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"
       - name: Risk tier
         id: risk
-        env:
-          BASE: ${{ inputs.base_sha }}
         run: |
+          BASE="$PR_BASE"
           ISSUE="${HEAD_REF#spec/}"
           echo "issue=$ISSUE" >> "$GITHUB_OUTPUT"
           echo "files=$(node .factory/core/scripts/config.mjs role-files "$FACTORY_CONFIG_JSON" architect)" >> "$GITHUB_OUTPUT"
