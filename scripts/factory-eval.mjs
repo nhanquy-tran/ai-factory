@@ -11,6 +11,7 @@ import { ensureAppEnv } from "./app-config.mjs";
 import { namedTestFiles, readText } from "./app-env.mjs";
 import { lintChange } from "./spec-lint.mjs";
 import { riskOf } from "./risk-tier.mjs";
+import { checkModified } from "./stale-modified.mjs";
 
 // Run by hand on the desktop, nothing exported the app's settings: load .factory/config.yml.
 const loaded = await ensureAppEnv(".");
@@ -103,6 +104,10 @@ function evalSpec() {
   const lint = lintChange({ change, light: process.env.MODE === "light", risky: risk.risky });
   problems.push(...lint.problems);
   details.push(...lint.warnings.map((w) => `- warning: ${w}`));
+  // MODIFIED blocks that dropped main's text (mycrm #267) or were written before main changed them (#263).
+  const modified = checkModified({ change });
+  for (const s of modified.stale) problems.push(`main changed MODIFIED \`${s.name}\` (${s.cap}) after this spec was written: rebase it onto main's current text`);
+  for (const d of modified.dropped) details.push(`- warning: MODIFIED \`${d.name}\` drops main's line: ${d.line}`);
 
   const ok = problems.length === 0;
   const summary = `${reqCount} requirements, ${scenCount} scenarios${ok ? "" : `, ${problems.length} problems`}`;
