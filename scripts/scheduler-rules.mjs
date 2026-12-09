@@ -48,7 +48,11 @@ export function onClaude({ risky, buildProvider, highProvider }) {
 
 // `claudePausedUntil` (epoch seconds, 0 = none): a Claude usage limit is active, so builds that run on Claude
 // wait and DeepSeek builds go on.
-export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, sharedLanes = 1, appendOnly = APPEND_ONLY, claudePausedUntil = 0 }) {
+export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, sharedLanes = 1, appendOnly = APPEND_ONLY, claudePausedUntil = 0, migrations = migrationsPath() }) {
+  // Append-only files and the migrations folder never lock: sync merges both sides and renames overtaken migrations,
+  // and the database lane orders the builds (mycrm: #77, #119, #126 waited on #75's migrations folder).
+  const dir = (migrations || "").replace(/\/+$/, "");
+  const locks = (t) => !appendOnly.includes(t) && !(dir && (t === dir || t.startsWith(`${dir}/`)));
   const limits = laneLimits(webLanes, sharedLanes);
   const used = { database: 0, shared: 0, web: 0 };
   let running = 0;
@@ -56,7 +60,7 @@ export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, share
   for (const b of busy) {
     if (b.running) running++;
     if (b.running) used[b.lane]++;
-    for (const t of b.touches) if (!appendOnly.includes(t)) taken.add(t);
+    for (const t of b.touches) if (locks(t)) taken.add(t);
   }
   const decisions = [];
   for (const issue of ready) {
@@ -76,7 +80,7 @@ export function plan({ ready, busy, isDone, maxParallel = 3, webLanes = 2, share
       note = `build started (${issue.lane} lane)`;
       running++;
       used[issue.lane]++;
-      for (const t of issue.touches) if (!appendOnly.includes(t)) taken.add(t);
+      for (const t of issue.touches) if (locks(t)) taken.add(t);
     }
     decisions.push({ number: issue.number, start, note });
   }

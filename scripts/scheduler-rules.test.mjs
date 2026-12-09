@@ -87,6 +87,15 @@ describe("plan", () => {
     expect(d.map((x) => x.start)).toEqual([true, true]);
   });
 
+  it("never locks the migrations folder: the lane and sync's renaming order migrations (mycrm #77, #119, #126)", () => {
+    const m = "packages/db/migrations";
+    const busy = [{ touches: [m, "records"], lane: "database", running: false }];
+    const d = plan({ ready: [issue(1, { lane: "database", touches: [m] }), issue(2, { lane: "database", touches: [`${m}/0009_x.sql`] }), issue(3, { touches: ["records"] })], busy, isDone: none, migrations: m });
+    expect(d.map((x) => x.start)).toEqual([true, false, false]);
+    expect(d[1].note).toBe("queued: database lane full");
+    expect(d[2].note).toMatch(/records/);
+  });
+
   it("frees the database lane once a migration PR is open, and holds it while a database build runs", () => {
     const open = [{ touches: [], lane: "database", running: false }, { touches: [], lane: "web", running: false }];
     expect(plan({ ready: [issue(1, { lane: "database" }), issue(2)], busy: open, isDone: none }).map((x) => x.note))
