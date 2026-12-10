@@ -47,6 +47,16 @@
 - Report any single item over about $10 before continuing (FG way of working).
 - Metrics at list prices can overstate real bills (DeepSeek off-peak pricing halved Family Chores' cost); check the provider's console.
 
-## Open ideas
+## Real first-pass rate per model
 
-- **Count reworked passes as failures** ([research 2026-12-10](research/2026-12-10.md), idea 2). First pass today means the first gates run passed. A PR that then needed a review fix round, a `Gate (Claude):` fix, a `review-overruled` or a revert is not a clean pass; fold those into a per-model first-pass rate on the Health tab, so model choice ([decision 0011](../decisions/README.md)) rests on the real rate. mycrm never measured first pass at all.
+First pass used to mean the first gates run passed. `scripts/first-pass.mjs` (rules in `dashboard/first-pass-core.js`, #67) counts a merged factory build PR as first pass only if it had none of: a review fix round (a "changes needed" verdict or the `review-changes-needed` label followed by a commit other than a merge from main, a migration renumber or a CI re-run), a `Gate (Claude):` comment that accepts a finding or reports a fix, `review-overruled`, `test-arbitrated` (ever applied), a debugger run before the merge, or a later revert on main. The build model is the developer's from the metrics comments, else the test writer's, else "unknown".
+
+- `node scripts/first-pass.mjs owner/repo [--list] [--json] [--cache file]` reads the app's whole history with `gh` (GraphQL, about 20 merged PRs per call).
+- The control pane's Health tab shows the same table for the last 60 merged PRs (needs a token).
+
+| When | App | Build model | Build PRs | First pass | Main causes |
+|---|---|---|---|---|---|
+| 9–10 Dec | mycrm | claude-sonnet-5-5 | 110 | 47 (43 %) | debugger 54, review fix round 28, test-arbitrated 19 |
+| 27–28 Nov | Waypoint | deepseek-v4-pro | 57 | 40 (70 %) | review fix round 12, gate fix 12, test-arbitrated 10, debugger 10 |
+
+The two apps differ in stack and spec size as well as model (mycrm stories were larger and mostly risk-high), so the numbers do not rank the models; compare models on the same app.
