@@ -6,6 +6,7 @@
 - Unblockers first. Locks are on files (`Touches:`), not capabilities; the migrations folder does not lock builds, and a database build holds its lane only while it runs ([decision 0016](../decisions/README.md)).
 - `on-hold` wins everywhere. Issues that a hand-made PR closes are skipped.
 - A Claude usage limit is not a failure: the issue gets `usage-limit` and a reset time, other Claude builds wait, DeepSeek builds go on ([decision 0011](../decisions/README.md)).
+  - To try: Claude Code's unattended retry setting `CLAUDE_CODE_RETRY_WATCHDOG_MAX_SUBAGENT_MODEL_LIMIT_WAIT_MS` (v2.1.336) ends a sub-agent's wait at some usage limits, so a run could hand back to the scheduler instead of sleeping out its time limit. Check first that it applies to the action's runs ([research 2026-12-10](research/2026-12-10.md), idea 3).
 - Writes one `factory-state` issue. **Read it first in a new session.**
 - `FACTORY_SCHEDULER=off` stops it without a config change.
 
@@ -19,6 +20,8 @@ Every 30 minutes and on every push to main:
 
 - cancels and restarts an agent run older than 60 minutes that finished no step for 30 minutes; after 2 restarts, `needs-human`;
 - merges main into a conflicting factory or spec PR (a conflicting PR gets **no checks at all**), or asks `@claude` when the merge is not clean. A conflict is never a fix round.
+
+To try: Claude Code's `Interrupt` hook (v2.1.335) says whether a person, another session or the system stopped a turn, so the watchdog's metrics could tell a cancelled run from a crashed one.
 
 ## Sync
 
@@ -38,6 +41,8 @@ Use them when Actions cannot build the app (no API credit, or a build model too 
 4. `gates --post <pr>` posts the evidence, dispatches the AI review and moves the issue to `in-review`.
 
 Supporting commands: `ai-factory start <issue>` (board label), `ai-factory slot -- <cmd>` (at most `local.max_builds` heavy builds at once across worktrees), `ai-factory usage --post` (prices the laptop's Claude Code transcripts at public API prices as "laptop" cost), `ai-factory agents` (writes `models.local` into the agent pointers).
+
+Upgrade Claude Code on the desktop before a local build run: v2.1.335 to v2.1.341 fixed worktrees removed while in use and hangs when git is slow (the class of learn-loop pattern 5).
 
 Without these, local work is invisible: at PulsePath 63 sub-agents and about $213 of API-equivalent work showed nothing on the control pane.
 

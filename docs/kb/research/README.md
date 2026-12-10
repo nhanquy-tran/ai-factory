@@ -10,6 +10,19 @@ Digests propose; they do not change the factory. An idea moves into the core, a 
 |---|---|---|
 | week ending 2026-12-10 | [2026-12-10.md](2026-12-10.md) | Quiet on standards; restore more base-branch files for checkers, count reworked passes as failures |
 
+## Ideas being followed up
+
+An adopt or try idea gets a row here and a line on the KB page it touches; the row goes when the change merges or the idea is dropped.
+
+| From | Idea | Verdict | KB page | Status |
+|---|---|---|---|---|
+| 2026-12-10 | Restore `CLAUDE.md`, `.claude/` and `.gitattributes` from the base branch for checking agents | adopt | [gates.md](../gates.md), [learn-loop.md](../learn-loop.md) pattern 3 | proposed |
+| 2026-12-10 | Count review fix rounds, overrules and reverts against a model's first-pass rate | try | [models-and-cost.md](../models-and-cost.md) | proposed |
+| 2026-12-10 | End agent waits at a usage limit and re-queue | try | [operations.md](../operations.md) scheduler | check the setting applies in Actions |
+| 2026-12-10 | Upgrade Claude Code before local builds (worktree fixes) | adopt | [operations.md](../operations.md) local builds | owner's desktop |
+| 2026-12-10 | `Interrupt` hook to tell a cancelled run from a crashed one | try | [operations.md](../operations.md) watchdog | proposed |
+| 2026-12-10 | LLM UI smells as a checklist for the UI reviewer | try | `nextjs-supabase` pack | proposed |
+
 ## Format of a digest (`YYYY-MM-DD.md`, the Monday it was written)
 
 ```markdown

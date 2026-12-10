@@ -46,3 +46,7 @@
 - Count laptop work too: `ai-factory usage --post` shows it as API-equivalent "laptop" cost, otherwise it is invisible.
 - Report any single item over about $10 before continuing (FG way of working).
 - Metrics at list prices can overstate real bills (DeepSeek off-peak pricing halved Family Chores' cost); check the provider's console.
+
+## Open ideas
+
+- **Count reworked passes as failures** ([research 2026-12-10](research/2026-12-10.md), idea 2). First pass today means the first gates run passed. A PR that then needed a review fix round, a `Gate (Claude):` fix, a `review-overruled` or a revert is not a clean pass; fold those into a per-model first-pass rate on the Health tab, so model choice ([decision 0011](../decisions/README.md)) rests on the real rate. mycrm never measured first pass at all.

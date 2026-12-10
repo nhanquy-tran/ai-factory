@@ -33,6 +33,7 @@
 
 - A review read `.factory/config.yml` from the PR branch, so a PR could pick its own reviewer, rewrite reviewer rules or loosen its own limits (PulsePath #79). Now: base-branch config for every checking workflow.
 - Agents never get `FACTORY_TOKEN`; the workflow pushes and labels. Owner-only labels (`migration-approved`, `review-overruled`, `evals-approved`) are checked against the actor.
+- Open: the app's `CLAUDE.md`, `.claude/` and `.gitattributes` still come from the PR head when reviewers run; `claude-code-action` began restoring the base `.gitattributes` for the same reason ([research 2026-12-10](research/2026-12-10.md), [gates.md](gates.md) review gate).
 
 ### 4. Parallel work collides
 
