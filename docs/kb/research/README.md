@@ -16,7 +16,6 @@ An adopt or try idea gets a row here and a line on the KB page it touches; the r
 
 | From | Idea | Verdict | KB page | Status |
 |---|---|---|---|---|
-| 2026-12-10 | Restore `CLAUDE.md`, `.claude/` and `.gitattributes` from the base branch for checking agents | adopt | [gates.md](../gates.md), [learn-loop.md](../learn-loop.md) pattern 3 | proposed |
 | 2026-12-10 | Count review fix rounds, overrules and reverts against a model's first-pass rate | try | [models-and-cost.md](../models-and-cost.md) | proposed |
 | 2026-12-10 | End agent waits at a usage limit and re-queue | try | [operations.md](../operations.md) scheduler | check the setting applies in Actions |
 | 2026-12-10 | Upgrade Claude Code before local builds (worktree fixes) | adopt | [operations.md](../operations.md) local builds | owner's desktop |

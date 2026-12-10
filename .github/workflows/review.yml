@@ -90,7 +90,7 @@ jobs:
           FACTORY_REF: ${{ inputs.factory_ref }}
         run: |
           rm -rf .factory/core && git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory .factory/core && rm -rf .factory/core/.git
-          # Config and the agents' app rules from the PR's base branch: a PR must not choose its own reviewer or rules.
+          # Config, overlays, CLAUDE.md, .claude/, .mcp.json and .gitattributes from the PR's base branch: a PR must not choose its own reviewer or rules.
           BASE_REF="$(gh pr view "$PR" --json baseRefName -q .baseRefName)" bash .factory/core/scripts/base-config.sh "$RUNNER_TEMP/factory-config.yml" --overlays
           yq -o=json '.' "$RUNNER_TEMP/factory-config.yml" > "$RUNNER_TEMP/factory-config.json"
           node .factory/core/scripts/config.mjs env "$RUNNER_TEMP/factory-config.json" >> "$GITHUB_ENV"

@@ -2,7 +2,9 @@
 # Writes the app's .factory/config.yml as it is on the base branch, for workflows that check a PR. Reading it
 # from the PR would let the PR pick its own reviewer, raise its own spec limits or allow itself network code.
 # With --overlays it also puts the base branch's .factory/overlay/ (the agents' app rules) in the working tree,
-# so a PR cannot rewrite the rules it is reviewed by; the PR's own changes there stay visible in its diff.
+# and every CLAUDE.md, .claude/ file, .mcp.json and .gitattributes (what Claude Code and git read to decide how
+# to work on the repo), so a PR cannot rewrite the rules it is reviewed by. Only the working tree changes: the
+# PR's commits, and so its own changes to these files, stay visible in `git diff base...HEAD` and `gh pr diff`.
 # Usage: base-config.sh <out.yml> [--overlays]   (BASE_REF: the PR's base branch, default main)
 set -euo pipefail
 # Git Bash on Windows rewrites `origin/main:.factory/...` as a path list; Linux ignores these.
@@ -26,5 +28,19 @@ if [ "${2:-}" = "--overlays" ]; then
   if git cat-file -e "origin/$BASE:.factory/overlay" 2>/dev/null; then
     git archive "origin/$BASE" .factory/overlay | tar -x
   fi
+  # Tracked files only, so files the workflow wrote (untracked) and the cloned .factory/core stay.
+  RULES='(^|/)(CLAUDE\.md|\.gitattributes)$|(^|/)\.claude/|^\.mcp\.json$'
+  PATHS=$({ git -c core.quotePath=false ls-files; git -c core.quotePath=false ls-tree -r --name-only "origin/$BASE"; } \
+    | grep -E "$RULES" | grep -v '^\.factory/core/' | sort -u || true)
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if git cat-file -e "origin/$BASE:$f" 2>/dev/null; then
+      git restore --source="origin/$BASE" --worktree -- "$f"
+      echo "restored from $BASE: $f"
+    else
+      rm -f -- "$f"
+      echo "removed (not on $BASE): $f"
+    fi
+  done <<< "$PATHS"
 fi
 echo "Factory config and$([ "${2:-}" = "--overlays" ] || echo " no") overlays from $BASE"
