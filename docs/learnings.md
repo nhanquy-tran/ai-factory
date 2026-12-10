@@ -45,6 +45,7 @@ The entries below come from Family Guardian (FG), 17 to 25 Nov 2026. File names 
 | 2026-12-02 | PulsePath #127: the architect's `gh pr comment` was denied by a tool permission; the job passed and a stale `architect-changes-needed` label stayed. | PulsePath lead | The architect writes its comment to a file and the workflow posts it with `--body-file`; no verdict fails the job and leaves the label alone (`architect.yml`). |
 | 2026-12-02 | Almost every PulsePath spec PR conflicted on adjacent rows of its feature map. | PulsePath lead | Spec writers do not edit shared index files; the completion review adds the row (`spec-writer.md`). |
 | 2026-12-02 | Many local builders on one laptop ran Gradle at once; PulsePath used a scratch `gslot.sh` to cap it. | PulsePath lead | `ai-factory slot` with `local.max_builds`, used by the gates and the Android test runner. |
+| 2026-12-10 | The review and architect agents read the config and overlays from the base branch but the app's `CLAUDE.md` files, `.claude/` and `.gitattributes` from the PR head, so a PR could still rewrite the rules, permissions or diff attributes it is reviewed with (learn-loop pattern 3, research 2026-12-10). | Research digest | `base-config.sh --overlays` restores every `CLAUDE.md`, `.claude/` file, `.mcp.json` and `.gitattributes` from the base branch in the working tree (removes tracked ones the base lacks); the PR's changes stay in its diff (`base-config.test.mjs` lists every restored path). |
 
 ## Stack pack: nextjs-supabase
 

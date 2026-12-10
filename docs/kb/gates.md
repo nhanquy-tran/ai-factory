@@ -60,7 +60,7 @@ Deterministic checks run in the workflow, never by the agent whose work they jud
 
 `factory/review` is a commit status from the AI review verdict. `review-guard.sh` decides whether a head is reviewed: never twice, and a clean merge of main into a reviewed head keeps its verdict. It is red on any high or medium finding. Ways forward: fix and push (the next push reviews again), `re-review`, or the owner's `review-overruled` when there is no high finding ([learnings 2026-12-10](../learnings.md)).
 
-**Open gap (research 2026-12-10, idea 1):** the checking workflows restore `.factory/config.yml` and `.factory/overlay/` from the base branch (`base-config.sh`), but the review and architect agents still read the app's `CLAUDE.md`, `.claude/` and `.gitattributes` from the PR head, so a PR can still shape the rules it is reviewed by. Proposal: restore those from the base too, with a test listing every restored path. See [research/2026-12-10.md](research/2026-12-10.md).
+**Base-branch rules (research 2026-12-10, idea 1):** before the review and architect agents run, `base-config.sh --overlays` puts the base branch's `.factory/config.yml`, `.factory/overlay/`, every `CLAUDE.md` (root and nested), `.claude/` files, `.mcp.json` and `.gitattributes` in the working tree; a tracked copy the base does not have is removed, untracked files (what the workflow wrote) stay. Only the working tree changes, so the agents read the PR's code and still see its changes to those files in `git diff base...HEAD` and `gh pr diff`. `base-config.test.mjs` lists every restored path in a real git repo. See [research/2026-12-10.md](research/2026-12-10.md).
 
 ## The human gate
 
