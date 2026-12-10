@@ -46,10 +46,12 @@ export function runsState(runs = []) {
 
 // A push by the workflow token (sync-pr.sh) starts no workflows, yet GitHub still records a pull_request run for
 // each workflow that listens to it: it waits as action_required and ends "failure" with no jobs ("workflow file
-// issue") when the branch is deleted (mycrm, 10 Dec). Such a failed run, confirmed to have no jobs, says nothing
-// about the PR. Any run with a job still counts, and a waiting one still stops land.
+// issue") when the branch is deleted (mycrm, 10 Dec). Such a run, waiting or failed, confirmed to have no jobs, says
+// nothing about the PR: nobody can approve it into running. Any run with a job still counts, and the required
+// checks still have to pass (sync dispatches CI and security on its push).
 export const BOT = "github-actions[bot]";
-export const maybeJobless = (r) => r.event === "pull_request" && r.status === "completed" && r.conclusion === "failure" && (r.triggering_actor?.login ?? r.actor?.login) === BOT;
+const phantomEnd = (r) => (r.status === "completed" && ["failure", "action_required"].includes(r.conclusion)) || WAITING.has(r.status);
+export const maybeJobless = (r) => r.event === "pull_request" && phantomEnd(r) && (r.triggering_actor?.login ?? r.actor?.login) === BOT;
 export function dropJobless(runs = [], jobCount) {
   return runs.filter((r) => !(maybeJobless(r) && jobCount(r.id) === 0));
 }

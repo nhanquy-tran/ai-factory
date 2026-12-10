@@ -237,6 +237,14 @@ describe("land and phantom runs (mycrm, 10 Dec)", () => {
     }
   });
 
+  it("merges past bot runs that wait for approval with no jobs, and still stops on a person's waiting run", async () => {
+    const waiting = (name, id, extra = {}) => ({ ...phantom(name, id), status: "action_required", conclusion: null, ...extra });
+    const ok = ghWith([wf("CI", "completed", "success"), waiting("Factory 4: AI review", 1), waiting("Factory: evidence", 2, { status: "completed", conclusion: "action_required" })], { 1: 0, 2: 0 });
+    expect((await land(297, opts(ok.gh))).ok).toBe(true);
+    const person = ghWith([wf("CI", "completed", "success"), waiting("Factory: security", 3, { triggering_actor: { login: "mycrm-factory" } })], { 3: 0 });
+    expect((await land(297, opts(person.gh))).why).toMatch(/wait for approval/);
+  });
+
   it("asks for jobs only for failed pull_request runs started by the bot", () => {
     const asked = [];
     const count = (id) => (asked.push(id), 0);

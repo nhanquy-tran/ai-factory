@@ -60,6 +60,7 @@ describe("sync-pr.sh", { timeout: 30000 }, () => {
     expect(t.branchFiles()).toEqual(expect.arrayContaining(["db/0002_tags.sql", "db/0003_deals.sql"]));
     expect(t.branchFiles()).not.toContain("db/0002_deals.sql");
     expect(t.ghLog()).toContain("workflow run ci.yml");
+    expect(t.ghLog()).toMatch(/workflow run factory-security.yml --repo \S+ --ref factory\//);
     expect(t.ghLog()).toMatch(/kept both sides in src\/index.ts.*0002_deals.sql -> 0003_deals.sql/);
   });
 
