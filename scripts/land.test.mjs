@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checksState, dropJobless, land, migrationClash, missingChecks, requiredChecks, runsState, landCandidates } from "./land.mjs";
+import { checksState, dropJobless, land, migrationClash, missingChecks, requiredChecks, runsState, landCandidates, landReady } from "./land.mjs";
 
 const run = (status, conclusion) => ({ __typename: "CheckRun", status, conclusion });
 
@@ -248,5 +248,82 @@ describe("land and phantom runs (mycrm, 10 Dec)", () => {
     ];
     expect(dropJobless(runs, count).map((r) => r.name)).toEqual(["B", "C", "D"]);
     expect(asked).toEqual([1]);
+  });
+});
+
+describe("land: waiting or refused", () => {
+  it("marks a PR that is only not ready yet as waiting", async () => {
+    const cases = [
+      [[{ headRefOid: "a", mergeStateStatus: "CLEAN", statusCheckRollup: [run("IN_PROGRESS", null)] }], { waitMinutes: -1 }, /still running/],
+      [[{ headRefOid: "a", mergeStateStatus: "CLEAN", statusCheckRollup: [] }], { startMinutes: -1 }, /no checks started/],
+      [[{ headRefOid: "a", mergeStateStatus: "CLEAN", labels: [{ name: "risk-high" }], statusCheckRollup: green }], { startMinutes: -1 }, /required check\(s\) did not pass/],
+      [[{ headRefOid: "a", mergeStateStatus: "CLEAN", statusCheckRollup: [run("QUEUED", null)] }, { headRefOid: "b", mergeStateStatus: "CLEAN", statusCheckRollup: green }], {}, /someone pushed/],
+      [[{ state: "MERGED", headRefOid: "a", mergeStateStatus: "CLEAN" }], {}, /is merged/],
+    ];
+    for (const [states, extra, why] of cases) {
+      const { gh } = fakeGh(states);
+      expect(await land(9, { ...opts(gh), ...extra })).toEqual({ ok: false, wait: true, why: expect.stringMatching(why) });
+    }
+    const approval = fakeGh([{ headRefOid: "a", mergeStateStatus: "CLEAN", statusCheckRollup: green }], [wf("Factory: security", "completed", "action_required")]);
+    expect(await land(9, opts(approval.gh))).toMatchObject({ ok: false, wait: true });
+  });
+
+  it("refuses on a conflict, a blocking label, a failed check or run, and a failed merge", async () => {
+    const cases = [
+      fakeGh([{ headRefOid: "a", mergeStateStatus: "DIRTY", statusCheckRollup: green }]),
+      fakeGh([{ headRefOid: "a", mergeStateStatus: "CLEAN", labels: [{ name: "needs-human" }], statusCheckRollup: green }]),
+      fakeGh([{ headRefOid: "a", mergeStateStatus: "CLEAN", statusCheckRollup: [run("COMPLETED", "FAILURE")] }]),
+      fakeGh([{ headRefOid: "a", mergeStateStatus: "CLEAN", statusCheckRollup: green }], [wf("CI", "completed", "failure")]),
+    ];
+    for (const { gh } of cases) expect((await land(9, opts(gh))).wait).toBeUndefined();
+    const { gh } = fakeGh([{ headRefOid: "a", mergeStateStatus: "CLEAN", statusCheckRollup: green }]);
+    const failing = (args) => {
+      if (args[1] === "merge") throw Object.assign(new Error("Command failed"), { stderr: "GraphQL: Head branch was modified\n" });
+      return gh(args);
+    };
+    expect(await land(9, opts(failing))).toEqual({ ok: false, why: "PR #9: the merge failed (GraphQL: Head branch was modified)" });
+  });
+});
+
+describe("landReady (auto-land, mycrm: 49 of 74 runs red)", () => {
+  const green = [{ __typename: "CheckRun", name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
+  const pr = (number, extra = {}) => ({ number, headRefName: `factory/${number}`, isDraft: false, labels: [], statusCheckRollup: green, ...extra });
+  const quiet = () => {
+    const lines = [];
+    return { lines, log: (l) => lines.push(l) };
+  };
+
+  it("exits 0 when nothing is ready", async () => {
+    const { lines, log } = quiet();
+    expect(await landReady([pr(3, { isDraft: true })], { log, landPr: async () => ({ ok: true }) })).toBe(0);
+    expect(lines).toEqual(["No factory PR is ready to land."]);
+  });
+
+  it("exits 0 when the candidates merged or are only waiting", async () => {
+    const { lines, log } = quiet();
+    const results = { 3: { ok: true, why: "PR #3 merged at a" }, 4: { ok: false, wait: true, why: "PR #4: checks still running after 45 minutes" } };
+    expect(await landReady([pr(3), pr(4)], { log, landPr: async (n) => results[n] })).toBe(0);
+    expect(lines.at(-1)).toBe("Merged 1, still waiting 1, refused 0.");
+  });
+
+  it("exits 1 on a refusal or an error, after trying every candidate", async () => {
+    const { lines, log } = quiet();
+    const tried = [];
+    const landPr = async (n) => {
+      tried.push(n);
+      if (n === 4) throw new Error("gh: HTTP 502");
+      return n === 3 ? { ok: false, why: "PR #3 conflicts with main" } : { ok: true, why: `PR #${n} merged` };
+    };
+    expect(await landReady([pr(3), pr(4), pr(5)], { log, landPr })).toBe(1);
+    expect(tried).toEqual([3, 4, 5]);
+    expect(lines).toContain("PR #4: gh: HTTP 502");
+    expect(lines.at(-1)).toBe("Merged 1, still waiting 0, refused 2.");
+  });
+
+  it("adds the architect check for spec PRs", async () => {
+    const architect = { __typename: "StatusContext", context: "factory/architect", state: "SUCCESS" };
+    const seen = {};
+    await landReady([pr(3), pr(4, { headRefName: "spec/4", statusCheckRollup: [...green, architect] })], { specs: true, require: ["security"], log: () => {}, landPr: async (n, req) => ((seen[n] = req), { ok: true }) });
+    expect(seen).toEqual({ 3: ["security"], 4: ["security", "factory/architect"] });
   });
 });

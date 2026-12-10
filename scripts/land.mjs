@@ -117,6 +117,10 @@ export function migrationClash({ repo, gh, pr, base = "main", dir = migrationsPa
   }
 }
 
+const firstLine = (e) => String(e?.stderr || e?.message || e).trim().split("\n")[0];
+
+// ok: merged. wait: not ready yet (checks running, runs waiting for approval, a required check not there, the PR
+// moved); auto-land skips it without failing. Any other result is a refusal a person must look at.
 export async function land(pr, { repo, gh, require = [], migrations = migrationsPath(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, waitMinutes = 45, startMinutes = 5 }) {
   const view = () => JSON.parse(gh(["pr", "view", String(pr), "--repo", repo, "--json", FIELDS]));
   const jobCount = (id) => {
@@ -135,8 +139,8 @@ export async function land(pr, { repo, gh, require = [], migrations = migrations
     }
   };
   let p = view();
-  if (p.state !== "OPEN") return { ok: false, why: `PR #${pr} is ${p.state.toLowerCase()}` };
-  if (p.isDraft) return { ok: false, why: `PR #${pr} is a draft` };
+  if (p.state !== "OPEN") return { ok: false, wait: true, why: `PR #${pr} is ${p.state.toLowerCase()}` };
+  if (p.isDraft) return { ok: false, wait: true, why: `PR #${pr} is a draft` };
   const stop = blockingLabels(p.labels);
   if (stop.length) return { ok: false, why: `PR #${pr} is labelled ${stop.join(", ")}: settle it first` };
   for (let i = 0; i < 5 && p.mergeStateStatus === "UNKNOWN"; i++) {
@@ -146,13 +150,17 @@ export async function land(pr, { repo, gh, require = [], migrations = migrations
   if (p.mergeStateStatus === "DIRTY") return { ok: false, why: `PR #${pr} conflicts with main: resolve it (the sync workflow or by hand), then land again` };
   if (p.mergeStateStatus === "BEHIND") {
     log(`#${pr} is behind main: updating it once.`);
-    gh(["pr", "update-branch", String(pr), "--repo", repo]);
+    try {
+      gh(["pr", "update-branch", String(pr), "--repo", repo]);
+    } catch (e) {
+      return { ok: false, why: `PR #${pr}: the update from main failed (${firstLine(e)})` };
+    }
     const before = p.headRefOid;
     for (let i = 0; i < 20 && p.headRefOid === before; i++) {
       await sleep(3000);
       p = view();
     }
-    if (p.headRefOid === before) return { ok: false, why: `PR #${pr}: the update did not show up; land again` };
+    if (p.headRefOid === before) return { ok: false, wait: true, why: `PR #${pr}: the update did not show up; land again` };
   }
   const head = p.headRefOid;
   const needed = requiredChecks(p, require);
@@ -166,22 +174,51 @@ export async function land(pr, { repo, gh, require = [], migrations = migrations
     const at = head.slice(0, 7);
     if (state === "fail") return { ok: false, why: `PR #${pr}: a check failed on ${at}` };
     if (runs.state === "fail") return { ok: false, why: `PR #${pr}: workflow run(s) failed on ${at}: ${runs.names.join(", ")}` };
-    if (runs.state === "approval") return { ok: false, why: `PR #${pr}: workflow run(s) on ${at} wait for approval and have not run: ${runs.names.join(", ")}. Approve them in Actions, then land again` };
+    if (runs.state === "approval") return { ok: false, wait: true, why: `PR #${pr}: workflow run(s) on ${at} wait for approval and have not run: ${runs.names.join(", ")}. Approve them in Actions, then land again` };
     if (state === "pass" && runs.state === "pass" && !missing.length) break;
-    if (state === "none" && runs.state === "pass" && minutes > startMinutes) return { ok: false, why: `PR #${pr}: no checks started on ${at} in ${startMinutes} minutes` };
+    if (state === "none" && runs.state === "pass" && minutes > startMinutes) return { ok: false, wait: true, why: `PR #${pr}: no checks started on ${at} in ${startMinutes} minutes` };
     if (state === "pass" && runs.state === "pass" && missing.length && minutes > startMinutes) {
-      return { ok: false, why: `PR #${pr}: required check(s) did not pass on ${at}: ${missing.join(", ")}` };
+      return { ok: false, wait: true, why: `PR #${pr}: required check(s) did not pass on ${at}: ${missing.join(", ")}` };
     }
-    if (minutes > waitMinutes) return { ok: false, why: `PR #${pr}: checks still running after ${waitMinutes} minutes` };
+    if (minutes > waitMinutes) return { ok: false, wait: true, why: `PR #${pr}: checks still running after ${waitMinutes} minutes` };
     await sleep(20000);
     p = view();
-    if (p.headRefOid !== head) return { ok: false, why: `PR #${pr}: someone pushed during the checks; land again` };
+    if (p.headRefOid !== head) return { ok: false, wait: true, why: `PR #${pr}: someone pushed during the checks; land again` };
   }
   const clash = migrationClash({ repo, gh, pr, base: p.baseRefName || "main", dir: migrations });
   if (clash.length) {
     const names = clash.map(([from, to]) => `${from.split("/").pop()} -> ${to.split("/").pop()}`).join(", ");
     return { ok: false, why: `PR #${pr}: main now uses this PR's migration number (${names}); the sync workflow renames it, then land again` };
   }
-  gh(["pr", "merge", String(pr), "--repo", repo, "--squash", "--delete-branch", "--match-head-commit", head]);
+  try {
+    gh(["pr", "merge", String(pr), "--repo", repo, "--squash", "--delete-branch", "--match-head-commit", head]);
+  } catch (e) {
+    return { ok: false, why: `PR #${pr}: the merge failed (${firstLine(e)})` };
+  }
   return { ok: true, why: `PR #${pr} merged at ${head.slice(0, 7)}` };
+}
+
+// Auto-land: lands each candidate in turn. Exit code 1 only for a refusal; nothing ready, or only PRs still
+// waiting, is a quiet 0 (49 of 74 mycrm runs were red, mostly for that, and hid the real refusals).
+export async function landReady(prs, { specs = false, require = [], landPr, log = console.log }) {
+  const ready = landCandidates(prs, { specs });
+  if (!ready.length) {
+    log("No factory PR is ready to land.");
+    return 0;
+  }
+  log(`Ready to land: ${ready.map((n) => `#${n}`).join(", ")}`);
+  const isSpec = new Set(prs.filter((p) => p.headRefName?.startsWith("spec/")).map((p) => p.number));
+  const tally = { merged: 0, waiting: 0, refused: 0 };
+  for (const pr of ready) {
+    let r;
+    try {
+      r = await landPr(pr, isSpec.has(pr) ? [...require, ARCHITECT] : require);
+    } catch (e) {
+      r = { ok: false, why: `PR #${pr}: ${firstLine(e)}` };
+    }
+    log(r.why);
+    tally[r.ok ? "merged" : r.wait ? "waiting" : "refused"]++;
+  }
+  log(`Merged ${tally.merged}, still waiting ${tally.waiting}, refused ${tally.refused}.`);
+  return tally.refused ? 1 : 0;
 }
