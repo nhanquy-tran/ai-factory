@@ -19,7 +19,8 @@ From the KB review of 10 Dec (mycrm data to 02:30 UTC, the five apps' history, r
 | #69 | done, v1.23.2 (#74): auto-land is red only for a refusal; "Merged n, still waiting n, refused n". |
 | #66 | done, v1.23.3 (#72): `CLAUDE.md`, `.claude/`, `.mcp.json`, `.gitattributes` from the base for review and architect. |
 | #65 | done, v1.24.0 (#75): precise migration and sensitive rules, `risk.sensitive_data`, `risk.migration_is_risky`. mycrm 89 % to 82 % unchanged, 46 % with a narrower config (owner's call). |
-| #67, #70 | lane C, not started. |
+| #67 | done, v1.25.0 (#80): first pass per build model on the Health tab and `scripts/first-pass.mjs`. mycrm (Sonnet) 47 of 110 (43 %; debugger 54, review fix round 28, test-arbitrated 19); Waypoint (DeepSeek) 40 of 57 (70 %). Different stacks and story sizes: not a model ranking. |
+| #70 | done, v1.26.0 (#81): wait breakdown on the Health tab and `scripts/wait-times.mjs`. mycrm queue 133 h of 193 h; after the 9 Dec lock fixes 82 % of queue time is dependencies (mostly plan chains). Fixed: a `Depends on` that names a PR now resolves to its issue (mycrm #288 waited 2.5 h). |
 
 ## Parallel lanes
 
