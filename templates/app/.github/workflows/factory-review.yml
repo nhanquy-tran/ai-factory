@@ -25,7 +25,8 @@ permissions:
 
 jobs:
   review:
-    # synchronize: a push by a person or a PAT (pushes by the workflow token start no workflows) makes the old verdict stale.
+    # synchronize: a push by a person or a PAT makes the old verdict stale. A push by the workflow token (sync) starts
+    # nothing but a phantom run with no jobs, which the scheduler deletes and land ignores.
     if: >-
       github.event_name == 'workflow_dispatch'
       || (github.event.action == 'labeled' && github.actor == github.repository_owner && contains(fromJSON('["re-review","review-overruled"]'), github.event.label.name))

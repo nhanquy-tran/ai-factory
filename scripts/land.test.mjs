@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checksState, land, migrationClash, missingChecks, requiredChecks, runsState, landCandidates } from "./land.mjs";
+import { checksState, dropJobless, land, migrationClash, missingChecks, requiredChecks, runsState, landCandidates } from "./land.mjs";
 
 const run = (status, conclusion) => ({ __typename: "CheckRun", status, conclusion });
 
@@ -202,5 +202,51 @@ describe("land and migration numbers", () => {
   it("merges when the PR's migrations are still above main's", () => {
     const gh = (args) => (args.includes("files") ? JSON.stringify({ files: [{ path: "db/0035_x.sql" }] }) : JSON.stringify([{ path: "db/0034_a.sql" }]));
     expect(migrationClash({ repo: "o/r", gh, pr: 7, dir: "db" })).toEqual([]);
+  });
+});
+
+describe("land and phantom runs (mycrm, 10 Dec)", () => {
+  const phantom = (name, id) => ({ id, name, event: "pull_request", status: "completed", conclusion: "failure", created_at: "2026-12-10T01:26:43Z", triggering_actor: { login: "github-actions[bot]" } });
+  const ghWith = (runs, jobs) => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args.join(" "));
+      if (args[1] === "view") return JSON.stringify({ state: "OPEN", isDraft: false, headRefName: "factory/297", labels: [], headRefOid: "386b3aa", mergeStateStatus: "CLEAN", statusCheckRollup: green });
+      const id = args[1].match(/runs\/(\d+)\/jobs/)?.[1];
+      if (id) {
+        if (!(id in jobs)) throw new Error("HTTP 502");
+        return JSON.stringify({ total_count: jobs[id] });
+      }
+      if (args[0] === "api") return JSON.stringify({ workflow_runs: runs });
+      return "";
+    };
+    return { gh, calls };
+  };
+
+  it("merges past failed bot runs that have no jobs", async () => {
+    const { gh, calls } = ghWith([wf("CI", "completed", "success"), phantom("Factory 4: AI review", 1), phantom("Factory: security", 2)], { 1: 0, 2: 0 });
+    expect((await land(297, opts(gh))).ok).toBe(true);
+    expect(calls.at(-1)).toContain("--match-head-commit 386b3aa");
+  });
+
+  it("still stops on a failed bot run with a job, or when its jobs cannot be read", async () => {
+    for (const jobs of [{ 1: 1 }, {}]) {
+      const { gh, calls } = ghWith([wf("CI", "completed", "success"), phantom("Factory 4: AI review", 1)], jobs);
+      expect((await land(297, opts(gh))).why).toMatch(/workflow run\(s\) failed on 386b3aa: Factory 4: AI review/);
+      expect(calls.some((c) => c.startsWith("pr merge"))).toBe(false);
+    }
+  });
+
+  it("asks for jobs only for failed pull_request runs started by the bot", () => {
+    const asked = [];
+    const count = (id) => (asked.push(id), 0);
+    const runs = [
+      phantom("A", 1),
+      { ...phantom("B", 2), triggering_actor: { login: "nhanquy-tran" } },
+      { ...phantom("C", 3), event: "workflow_dispatch" },
+      { ...phantom("D", 4), conclusion: "success" },
+    ];
+    expect(dropJobless(runs, count).map((r) => r.name)).toEqual(["B", "C", "D"]);
+    expect(asked).toEqual([1]);
   });
 });

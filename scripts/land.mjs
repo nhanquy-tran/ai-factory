@@ -44,6 +44,15 @@ export function runsState(runs = []) {
   return pending.length ? { state: "pending", names: pending } : { state: "pass", names: [] };
 }
 
+// A push by the workflow token (sync-pr.sh) starts no workflows, yet GitHub still records a pull_request run for
+// each workflow that calls a reusable one, which ends "failure" with no jobs ("workflow file issue"; mycrm,
+// 10 Dec). Such a run, confirmed to have no jobs, says nothing about the PR. Any run with a job still counts.
+export const BOT = "github-actions[bot]";
+export const maybeJobless = (r) => r.event === "pull_request" && r.status === "completed" && r.conclusion === "failure" && (r.triggering_actor?.login ?? r.actor?.login) === BOT;
+export function dropJobless(runs = [], jobCount) {
+  return runs.filter((r) => !(maybeJobless(r) && jobCount(r.id) === 0));
+}
+
 const checkName = (c) => (c.__typename === "StatusContext" ? c.context : `${c.workflowName ? `${c.workflowName} / ` : ""}${c.name}`);
 const checkPassed = (c) => (c.__typename === "StatusContext" ? c.state === "SUCCESS" : c.status === "COMPLETED" && c.conclusion === "SUCCESS");
 
@@ -109,9 +118,17 @@ export function migrationClash({ repo, gh, pr, base = "main", dir = migrationsPa
 
 export async function land(pr, { repo, gh, require = [], migrations = migrationsPath(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, waitMinutes = 45, startMinutes = 5 }) {
   const view = () => JSON.parse(gh(["pr", "view", String(pr), "--repo", repo, "--json", FIELDS]));
+  const jobCount = (id) => {
+    try {
+      const n = JSON.parse(gh(["api", `repos/${repo}/actions/runs/${id}/jobs?per_page=1`]) || "{}").total_count;
+      return typeof n === "number" ? n : -1;
+    } catch {
+      return -1;
+    }
+  };
   const runsOf = (sha) => {
     try {
-      return JSON.parse(gh(["api", `repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`]) || "{}").workflow_runs || [];
+      return dropJobless(JSON.parse(gh(["api", `repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`]) || "{}").workflow_runs || [], jobCount);
     } catch {
       return [];
     }
