@@ -42,8 +42,12 @@ scripts/             gates, evals, scheduler, metrics, config loader, with tests
 dashboard/           the control pane (GitHub Pages)
 templates/app/       caller workflows and config for an app
 templates/examples/  a full app config with overlays (Family Guardian)
-docs/                factory decisions, learnings and how to adopt the factory
+docs/                factory decisions, learnings, how to adopt the factory, and the knowledge base (docs/kb)
 ```
+
+## Knowledge base
+
+[docs/kb/](docs/kb/README.md): how the factory works, its gates, operations, costs, failure patterns and how it ran on each app.
 
 ## Adopting
 

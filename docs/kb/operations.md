@@ -1,0 +1,65 @@
+# Operations: running the factory day to day
+
+## Scheduler
+
+- Starts `ready` issues whose dependencies are merged, by lane: database 1, shared `shared_lanes`, web `web_lanes`; at most `scheduler.max_parallel` (1 to 10) builds.
+- Unblockers first. Locks are on files (`Touches:`), not capabilities; the migrations folder does not lock builds, and a database build holds its lane only while it runs ([decision 0016](../decisions/README.md)).
+- `on-hold` wins everywhere. Issues that a hand-made PR closes are skipped.
+- A Claude usage limit is not a failure: the issue gets `usage-limit` and a reset time, other Claude builds wait, DeepSeek builds go on ([decision 0011](../decisions/README.md)).
+- Writes one `factory-state` issue. **Read it first in a new session.**
+- `FACTORY_SCHEDULER=off` stops it without a config change.
+
+## Schedules are best effort
+
+GitHub's cron drops or delays runs, most often at :00 and :30 (none fired on Family Guardian's first day). Crons sit off those minutes (scheduler :11/:41, watchdog :26/:56), and the scheduler and watchdog run `revive-schedules.mjs`, which starts any time-based workflow that missed its slot by more than 30 minutes. Every issue and PR event also wakes the scheduler.
+
+## Watchdog (`features.watchdog`)
+
+Every 30 minutes and on every push to main:
+
+- cancels and restarts an agent run older than 60 minutes that finished no step for 30 minutes; after 2 restarts, `needs-human`;
+- merges main into a conflicting factory or spec PR (a conflicting PR gets **no checks at all**), or asks `@claude` when the merge is not clean. A conflict is never a fix round.
+
+## Sync
+
+When parallel PRs conflict, sync keeps both sides of append-only files (`paths.append_only`, e.g. i18n), of insert-only conflicts (both sides only added lines), and of import/export lists per module, then typechecks. It renames migrations that main overtook and removes `needs-human` when a conflict was its only reason.
+
+## Landing
+
+`ai-factory land <pr>` is a merge queue for repos without one: update from main once, wait for every check and run on that exact head, squash-merge pinned to it (`--match-head-commit`). Risk-high PRs also need a passing `factory/review` or architect check; `--require security,e2e` adds checks. `features.auto_land` lands factory build PRs on its own; spec PRs only with `land.specs` and a passing architect ([decision 0015](../decisions/README.md)).
+
+## Local builds on the desktop
+
+Use them when Actions cannot build the app (no API credit, or a build model too slow for the stack: DeepSeek took 61 minutes per story on Gradle at PulsePath). The `factory-local-build` skill keeps the roles apart:
+
+1. a test-writer sub-agent commits `test: scenarios for <change> (#<issue>)` alone;
+2. a separate developer sub-agent implements and archives;
+3. `ai-factory gates` runs the build gates on the branch (cached per commit; `--rerun` forces);
+4. `gates --post <pr>` posts the evidence, dispatches the AI review and moves the issue to `in-review`.
+
+Supporting commands: `ai-factory start <issue>` (board label), `ai-factory slot -- <cmd>` (at most `local.max_builds` heavy builds at once across worktrees), `ai-factory usage --post` (prices the laptop's Claude Code transcripts at public API prices as "laptop" cost), `ai-factory agents` (writes `models.local` into the agent pointers).
+
+Without these, local work is invisible: at PulsePath 63 sub-agents and about $213 of API-equivalent work showed nothing on the control pane.
+
+## Control pane
+
+[nhanquy-tran.github.io/ai-factory](https://nhanquy-tran.github.io/ai-factory/), one page for every app in `dashboard/projects.json`. Board (issues by label), Specs, Runs, Health (time per step, retries, end-to-end), Workflow map, issue timeline (Gantt, live), Cost (paid and laptop), Lander, and token-gated actions (merge, labels, re-run). It reads labels, Actions runs and `factory-metrics` comments, trusting only the owner, collaborators and `github-actions[bot]`.
+
+## Playbook: when something looks stuck
+
+| Symptom | Likely cause | Do |
+|---|---|---|
+| PR has no checks after 15 minutes | conflict with main | check mergeability; dispatch the watchdog |
+| AI review never posted | permission denied on the post, or a skipped `labeled` run cancelled the `opened` run | check the metrics comment's denied tool calls; `re-review` |
+| Review ran on the wrong model | config read from the PR branch | fixed: checking workflows read the base branch |
+| Build pushed nothing | main changed a workflow during the build | fixed: rebase before push; on conflict `needs-human` |
+| Spec eval wrote nothing | a factory script fails to parse | `scripts-syntax.test.mjs` now catches it |
+| Specs count 0 requirements on the laptop | CRLF line endings | fixed: text is read through `readText` |
+| Red check reports "no tests" for good tests | install without scripts skipped a generator (`wxt prepare`) | set `commands.prepare` |
+| `check` fails in the build, green in PR CI | database still holds a migration's first draft | fixed: `pg-reset.sh` |
+| Issue built twice | queued dispatch plus scheduler | fixed: `on-hold` and selection rules; check the state issue |
+| Anything | | time-box waits to 60 minutes, then check run steps, head commit, mergeability, checks |
+
+## Turning things off quickly
+
+Repo variables override the config: `FACTORY_SCHEDULER=off`, `FACTORY_MAX_PARALLEL`, `FACTORY_BUILD_PROVIDER`, `FACTORY_BUILD_MODEL`, `FACTORY_REVIEW_MODEL`, `FACTORY_MIN_BALANCE_USD` and others ([adopting.md](../adopting.md)).
