@@ -52,7 +52,7 @@ Without these, local work is invisible: at PulsePath 63 sub-agents and about $21
 
 ## Control pane
 
-[nhanquy-tran.github.io/ai-factory](https://nhanquy-tran.github.io/ai-factory/), one page for every app in `dashboard/projects.json`. Board (issues by label), Specs, Runs, Health (time per step, retries, end-to-end), Workflow map, issue timeline (Gantt, live), Cost (paid and laptop), Lander, and token-gated actions (merge, labels, re-run). It reads labels, Actions runs and `factory-metrics` comments, trusting only the owner, collaborators and `github-actions[bot]`.
+[nhanquy-tran.github.io/ai-factory](https://nhanquy-tran.github.io/ai-factory/), one page for every app in `dashboard/projects.json`. Board (issues by label), Specs, Runs, Health (time per step, retries, end-to-end, real first-pass rate per build model), Workflow map, issue timeline (Gantt, live), Cost (paid and laptop), Lander, and token-gated actions (merge, labels, re-run). It reads labels, Actions runs and `factory-metrics` comments, trusting only the owner, collaborators and `github-actions[bot]`. The first-pass table needs a token: it reads the last 60 merged PRs, their build issues and main in about five GraphQL calls, kept 10 minutes; the rules are in `dashboard/first-pass-core.js`, shared with `scripts/first-pass.mjs` ([models-and-cost.md](models-and-cost.md)).
 
 ## Playbook: when something looks stuck
 

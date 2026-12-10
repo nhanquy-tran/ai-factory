@@ -16,7 +16,6 @@ An adopt or try idea gets a row here and a line on the KB page it touches; the r
 
 | From | Idea | Verdict | KB page | Status |
 |---|---|---|---|---|
-| 2026-12-10 | Count review fix rounds, overrules and reverts against a model's first-pass rate | try | [models-and-cost.md](../models-and-cost.md) | proposed |
 | 2026-12-10 | End agent waits at a usage limit and re-queue | try | [operations.md](../operations.md) scheduler | check the setting applies in Actions |
 | 2026-12-10 | Upgrade Claude Code before local builds (worktree fixes) | adopt | [operations.md](../operations.md) local builds | owner's desktop |
 | 2026-12-10 | `Interrupt` hook to tell a cancelled run from a crashed one | try | [operations.md](../operations.md) watchdog | proposed |

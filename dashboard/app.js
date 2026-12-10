@@ -252,7 +252,7 @@ async function load() {
     renderAll();
     setInfo(repo, { locked: false, reason: "", counts: P.projectCounts(state.issues, state.pulls), spend: P.spendSince(state.metrics, Date.now() - WEEK_MS), spendKnown: true, at: Date.now() });
     $("status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-    await Promise.all([renderSpecs(), renderLander()]);
+    await Promise.all([renderSpecs(), renderLander(), renderFirstPass().catch((e) => put("first-pass", sectionNote(`Could not measure first pass: ${e.message}`)))]);
   } catch (e) {
     if (stale()) return;
     snapshots.delete(repo);
@@ -285,6 +285,7 @@ function restoreSnapshot(repo) {
   $("status").textContent = `Updated ${new Date(snap.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   renderSpecs().catch((e) => showBanner(`Could not load: ${e.message}`));
   renderLander().catch((e) => showBanner(`Could not load the lander: ${e.message}`));
+  renderFirstPass().catch((e) => put("first-pass", sectionNote(`Could not measure first pass: ${e.message}`)));
   return true;
 }
 
@@ -918,6 +919,58 @@ function renderHealth() {
       <td class="num">${short(total((m) => m.claudeMs))}</td>
       <td class="num">${total((m) => m.retries)}</td>
       <td class="num" title="Includes the time so far of issues not merged yet">${short(total((m) => m.e2e))}</td></tr></tfoot></table>${pager}` : html`<p class="muted">No issue has gone through the factory yet.</p>`);
+}
+
+// ---------- first pass per build model ----------
+
+// With a token: 3 GraphQL calls for the last 60 merged PRs, 1 for their build issues, 1 for main; kept 10 minutes per repo.
+const FIRST_PASS_PAGES = 3;
+const FIRST_PASS_MS = 10 * 60000;
+const firstPassCache = new Map();
+
+async function firstPassData(repo) {
+  const hit = firstPassCache.get(repo);
+  if (hit && Date.now() - hit.at < FIRST_PASS_MS) return hit.data;
+  const [owner, name] = repo.split("/");
+  const query = async (q, variables) => {
+    const res = await gh("/graphql", { method: "POST", body: { query: q, variables: { owner, name, ...variables } } });
+    if (res.errors) throw new Error(res.errors.map((e) => e.message).join("; "));
+    return res.data.repository;
+  };
+  const prs = [];
+  let cursor = null;
+  for (let page = 0; page < FIRST_PASS_PAGES; page++) {
+    const r = await query(FirstPassCore.PR_QUERY, { first: 20, cursor });
+    prs.push(...r.pullRequests.nodes);
+    if (!r.pullRequests.pageInfo.hasNextPage) break;
+    cursor = r.pullRequests.pageInfo.endCursor;
+  }
+  const numbers = [...new Set(prs.map(FirstPassCore.buildIssue).filter(Boolean))];
+  const [issues, main] = await Promise.all([
+    numbers.length ? query(FirstPassCore.issuesQuery(numbers), {}) : {},
+    query(FirstPassCore.MAIN_QUERY, { cursor: null }).then((r) => r.defaultBranchRef?.target?.history?.nodes || []),
+  ]);
+  const data = prs.filter((p) => FirstPassCore.buildIssue(p))
+    .map((p) => FirstPassCore.classify(p, issues[`i${FirstPassCore.buildIssue(p)}`]?.comments.nodes || [], main));
+  firstPassCache.set(repo, { at: Date.now(), data });
+  return data;
+}
+
+async function renderFirstPass() {
+  const repo = project.repo;
+  if (!getToken()) {
+    put("first-pass", html`<p class="muted">Add a token to measure it (GitHub GraphQL needs one).</p>`);
+    return;
+  }
+  const results = await firstPassData(repo);
+  if (repo !== project.repo) return;
+  const rows = FirstPassCore.rateByModel(results);
+  put("first-pass", rows.length ? html`<table class="steps">
+    <thead><tr><th>Build model</th><th class="num">Build PRs</th><th class="num">First pass</th><th class="num">Rate</th><th>Not first pass because</th></tr></thead>
+    <tbody>${rows.map((g) => html`<tr>
+      <td>${g.model}</td><td class="num">${g.prs}</td><td class="num">${g.firstPass}</td><td class="num"><strong>${Math.round(g.rate * 100)}%</strong></td>
+      <td class="wrap">${Object.entries(g.reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ") || "—"}</td>
+    </tr>`)}</tbody></table>` : html`<p class="muted">No merged factory build PR in the last 60 merged PRs.</p>`);
 }
 
 // ---------- issue timeline ----------
@@ -1680,14 +1733,14 @@ function resetView() {
   project.sets = P.workflowSets([]);
   project.setsReady = false;
   const loading = sectionNote(`Loading ${project.repo}…`);
-  for (const id of ["board-cols", "lander-tiles", "lander-body", "specs-body", "runs-body", "cost-issues", "health-issues"]) put(id, loading);
+  for (const id of ["board-cols", "lander-tiles", "lander-body", "specs-body", "runs-body", "cost-issues", "health-issues", "first-pass"]) put(id, loading);
   for (const id of ["agent-time", "cost-tiles", "health-tiles"]) put(id, "");
   renderWorkflow();
 }
 
 function renderLocked(reason) {
   const note = sectionNote(`🔒 ${projectName(project.repo)}: ${reason}.`);
-  for (const id of ["board-cols", "lander-tiles", "lander-body", "specs-body", "runs-body", "cost-issues", "health-issues", "workflow-flow"]) put(id, note);
+  for (const id of ["board-cols", "lander-tiles", "lander-body", "specs-body", "runs-body", "cost-issues", "health-issues", "first-pass", "workflow-flow"]) put(id, note);
   put("workflow-filter", "");
   put("workflow-detail", "");
 }
