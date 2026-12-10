@@ -15,6 +15,7 @@ The KB summarises; the primary sources stay where they are: [adopting.md](../ado
 | [learn-loop.md](learn-loop.md) | how a lesson becomes a rule, and the recurring failure patterns |
 | [projects.md](projects.md) | how Family Guardian, Family Chores, Waypoint, PulsePath and mycrm ran, with numbers |
 | [glossary.md](glossary.md) | terms |
+| [research/](research/README.md) | weekly digests of outside practice: governance, security, autonomy, tools, talks |
 
 ## Five things to know before your first run
 
