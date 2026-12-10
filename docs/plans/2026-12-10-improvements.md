@@ -15,7 +15,7 @@ From the KB review of 10 Dec (mycrm data to 02:30 UTC, the five apps' history, r
 
 | Issue | Result |
 |---|---|
-| #68 | done, v1.23.1 (#73): phantom runs from workflow-token pushes are a GitHub behaviour; the scheduler deletes the failed ones, `land` ignores failed ones with no jobs. Open: a waiting phantom still holds `land` on a sync-pushed head (mycrm's required `security` check never runs there). |
+| #68 | done, v1.23.1 (#73): phantom runs from workflow-token pushes are a GitHub behaviour; the scheduler deletes the failed ones, `land` ignores failed ones with no jobs. Follow-up v1.24.1 (#77): `land` also ignores waiting phantoms, and sync dispatches the security workflow on its push. |
 | #69 | done, v1.23.2 (#74): auto-land is red only for a refusal; "Merged n, still waiting n, refused n". |
 | #66 | done, v1.23.3 (#72): `CLAUDE.md`, `.claude/`, `.mcp.json`, `.gitattributes` from the base for review and architect. |
 | #65 | done, v1.24.0 (#75): precise migration and sensitive rules, `risk.sensitive_data`, `risk.migration_is_risky`. mycrm 89 % to 82 % unchanged, 46 % with a narrower config (owner's call). |
