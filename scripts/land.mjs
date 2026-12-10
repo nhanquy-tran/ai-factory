@@ -45,8 +45,9 @@ export function runsState(runs = []) {
 }
 
 // A push by the workflow token (sync-pr.sh) starts no workflows, yet GitHub still records a pull_request run for
-// each workflow that calls a reusable one, which ends "failure" with no jobs ("workflow file issue"; mycrm,
-// 10 Dec). Such a run, confirmed to have no jobs, says nothing about the PR. Any run with a job still counts.
+// each workflow that listens to it: it waits as action_required and ends "failure" with no jobs ("workflow file
+// issue") when the branch is deleted (mycrm, 10 Dec). Such a failed run, confirmed to have no jobs, says nothing
+// about the PR. Any run with a job still counts, and a waiting one still stops land.
 export const BOT = "github-actions[bot]";
 export const maybeJobless = (r) => r.event === "pull_request" && r.status === "completed" && r.conclusion === "failure" && (r.triggering_actor?.login ?? r.actor?.login) === BOT;
 export function dropJobless(runs = [], jobCount) {
