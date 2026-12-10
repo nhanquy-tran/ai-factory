@@ -56,6 +56,9 @@ gh api "repos/${GITHUB_REPOSITORY}/commits/${OLD}/status" --jq '[.statuses[] | s
       gh api "repos/${GITHUB_REPOSITORY}/statuses/$(git rev-parse HEAD)" -f state="$S" -f context=factory/review -f description="${D:0:100} (kept after sync with main)" -f target_url="$U" > /dev/null || true
     done
 gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" > /dev/null 2>&1 || echo "Could not dispatch CI"
+# The workflow-token push leaves security waiting for approval; land reads the dispatched run instead. CodeQL and
+# gitleaks only, no AI cost. The AI review keeps its verdict above and is not dispatched.
+if [ -f .github/workflows/factory-security.yml ]; then gh workflow run factory-security.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" > /dev/null 2>&1 || echo "Could not dispatch security"; fi
 if [ "${FC_EVALS:-off}" = on ]; then gh workflow run factory-evals.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" -f mode=replay > /dev/null 2>&1 || true; fi
 if [ "${FC_PRODUCT_CHECK:-off}" = on ]; then gh workflow run factory-product.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR" > /dev/null 2>&1 || true; fi
 if [ -n "$NOTE" ]; then gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "Factory sync: merged main; $NOTE. Checks dispatched." > /dev/null || true; fi

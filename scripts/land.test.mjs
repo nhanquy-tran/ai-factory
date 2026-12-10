@@ -237,6 +237,33 @@ describe("land and phantom runs (mycrm, 10 Dec)", () => {
     }
   });
 
+  const waiting = (name, id) => ({ ...phantom(name, id), status: "completed", conclusion: "action_required" });
+
+  it("merges past waiting bot runs that have no jobs (a sync push by the workflow token)", async () => {
+    const { gh, calls } = ghWith([wf("CI", "completed", "success"), waiting("Factory 4: AI review", 1), waiting("Factory: security", 2)], { 1: 0, 2: 0 });
+    expect((await land(297, opts(gh))).ok).toBe(true);
+    expect(calls.at(-1)).toContain("--match-head-commit 386b3aa");
+  });
+
+  it("counts the run dispatched after a waiting bot run", async () => {
+    const later = { ...wf("Factory: security", "completed", "failure"), created_at: "2026-12-10T01:30:00Z" };
+    const { gh } = ghWith([wf("CI", "completed", "success"), waiting("Factory: security", 2), later], { 2: 0 });
+    expect((await land(297, opts(gh))).why).toMatch(/failed on 386b3aa: Factory: security/);
+  });
+
+  it("still waits for approval on a person's run, a bot run with a job, or unreadable jobs", async () => {
+    const cases = [
+      [[wf("CI", "completed", "success"), { ...waiting("Factory 4: AI review", 1), triggering_actor: { login: "someone" } }], { 1: 0 }],
+      [[wf("CI", "completed", "success"), waiting("Factory 4: AI review", 1)], { 1: 1 }],
+      [[wf("CI", "completed", "success"), waiting("Factory 4: AI review", 1)], {}],
+    ];
+    for (const [runs, jobs] of cases) {
+      const { gh, calls } = ghWith(runs, jobs);
+      expect((await land(297, opts(gh))).why).toMatch(/wait for approval/);
+      expect(calls.some((c) => c.startsWith("pr merge"))).toBe(false);
+    }
+  });
+
   it("asks for jobs only for failed pull_request runs started by the bot", () => {
     const asked = [];
     const count = (id) => (asked.push(id), 0);
