@@ -60,6 +60,8 @@ Deterministic checks run in the workflow, never by the agent whose work they jud
 
 `factory/review` is a commit status from the AI review verdict. `review-guard.sh` decides whether a head is reviewed: never twice, and a clean merge of main into a reviewed head keeps its verdict. It is red on any high or medium finding. Ways forward: fix and push (the next push reviews again), `re-review`, or the owner's `review-overruled` when there is no high finding ([learnings 2026-12-10](../learnings.md)).
 
+**Open gap (research 2026-12-10, idea 1):** the checking workflows restore `.factory/config.yml` and `.factory/overlay/` from the base branch (`base-config.sh`), but the review and architect agents still read the app's `CLAUDE.md`, `.claude/` and `.gitattributes` from the PR head, so a PR can still shape the rules it is reviewed by. Proposal: restore those from the base too, with a test listing every restored path. See [research/2026-12-10.md](research/2026-12-10.md).
+
 ## The human gate
 
 The person or Claude on the desktop merges when every gate passes and the review has no high or medium finding. Checklist used at Family Guardian (FG `docs/way-of-working.md`):

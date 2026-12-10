@@ -8,7 +8,7 @@ Five apps used the factory between 17 Nov and 10 Dec 2026. Each taught it someth
 | Family Chores | Next.js, Supabase (`nextjs-supabase`) | DeepSeek in Actions | 27 Nov, one day | 9 | 100 % | about $0.10 real |
 | Waypoint | Next.js, Supabase (`nextjs-supabase`) | DeepSeek in Actions | one night, 27–28 Nov | 55–57 | 79 % | about $0.30 all-in |
 | PulsePath | Android, Kotlin, Compose, Gradle (`android-compose`) | Claude sub-agents on the desktop | 30 Nov–7 Dec | about 63 | 89 % (visible part) | about $0.02 billed; about $11 laptop |
-| mycrm | TypeScript API, Postgres, Docker (`node-postgres`) | Claude Sonnet in Actions, 8 lanes | 9–10 Dec | 40 builds in under 5 h on day 3 | not measured | not totalled |
+| mycrm | TypeScript API, Postgres, Docker (`node-postgres`) | Claude Sonnet in Actions, 8 lanes | 9–10 Dec | 109 build PRs (40 in under 5 h on day 3) | not measured | not totalled |
 
 Portfolio to 3 Dec (four apps): about 167 build PRs and 147 spec PRs, 37.4k lines of product code, 57.9k lines of tests, $108 billed API spend plus about $945 of laptop work at API prices.
 
@@ -63,6 +63,7 @@ An AI-assisted CRM core in TypeScript and Postgres, planned as about 232 items i
 - **Config:** `node-postgres` pack, module boundaries and table owners, traceability IDs, 8 lanes, spec writer in Actions, watchdog, `auto_land` with `land.specs`, Sonnet for builds and reviews (DeepSeek's balance fell under the floor on day 1).
 - **Outcome:** on day 3, 84 merged PRs in under 5 hours (40 builds, 39 specs, 5 fixes); main verified with 44 migrations, 962 tests in 217 files and an adversarial set of 24 cases, 0 obeyed. Pace about 43 stories a day. 76 % of story time was waiting before builds started.
 - **Factory releases driven by mycrm:** v1.9 to v1.22 in two days. The `node-postgres` pack, `models.build_high` and usage-limit re-queue (0011), module boundaries and `land` (0012), product check (0013), eval gate (0014), auto-land (0015), relaxed safeguards (0016), scheduler v1.19 (unblockers first, file locks), stale-MODIFIED check, fresh database per gate, duplicate-call check, scenario retry, `review-overruled`.
+- **By 10 Dec, 02:30 UTC:** 109 build PRs and 102 spec PRs merged (2 spec PRs closed), none open. 97 of the 109 builds (89 %) were `risk-high`, so almost every change got the architect and two review stages; 13 builds (12 %) carried `test-arbitrated`. Build runs took about 7 to 28 minutes (median near 11), spec runs about 3; a build PR merged a median 5 minutes after it opened. About one in five pull-request runs of the AI review ended as a GitHub "workflow file issue" with no jobs, a red mark on the PR that did nothing.
 - **Lessons:**
   - One issue per spec PR (batch commits confused the change lookup and the scheduler).
   - Shared wiring files (`main.ts`) locked every build; put them in `paths.append_only` and write registrations one per line so additions are insert-only.
