@@ -52,6 +52,7 @@ export const LABELS = {
   "risk-high": ["B60205", "Risk tier high: architect review on the spec, two review stages on the build"],
   "test-arbitrated": ["E99695", "A test was changed after arbitration; check it"],
   "review-changes-needed": ["D93F0B", "AI reviewer asked for changes on the latest commit"],
+  "review-overruled": ["0E8A16", "The owner overruled the AI review on this commit (medium and low findings only)"],
   "architect-changes-needed": ["D93F0B", "Architect asked for design changes before the spec is merged"],
   "usage-limit": ["FBCA04", "Stopped by a Claude usage limit; the scheduler re-queues it after the reset"],
   "migration-approved": ["0E8A16", "The owner approved a destructive migration"],
