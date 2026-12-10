@@ -13,7 +13,7 @@ const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
 const dirs = (path) => (existsSync(path) ? readdirSync(path, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
 
 // A plan sentence that says the change does something: "None. No table, column or migration" does not (mycrm:
-// 36 of 110 changes were rated as migrations by sentences like that).
+// 22 of 110 changes were rated as migrations only by sentences like that).
 const NEGATION = /\b(no|not|without|nor|none|nothing|never)\b/i;
 const sentences = (text) => text.split(/(?<=[.;])\s+|\n/);
 const affirms = (text, re) =>
