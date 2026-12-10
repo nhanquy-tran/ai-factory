@@ -33,6 +33,8 @@ When parallel PRs conflict, sync keeps both sides of append-only files (`paths.a
 
 A push by the workflow token (sync, a build opening its PR) starts no workflows, but GitHub still records a `pull_request` run started by `github-actions[bot]` for each workflow that listens to it. It never runs: it waits as `action_required` (land: "wait for approval") and ends "failure" with no jobs ("workflow file issue") when the merged PR's branch is deleted. These phantom runs are not a fault in the workflow files: the scheduler deletes the failed ones and `land` ignores a failed bot-started `pull_request` run once its jobs API reports 0 jobs (#68). A waiting one still stops `land` on that head until a push by a person or `FACTORY_TOKEN`, or a dispatched run of the same workflow, supersedes it.
 
+An auto-land run is red only when it refused a PR: a conflict, a blocking label, a failed check or run, a migration clash, or a failed update or merge. Nothing ready, or PRs that are only not ready yet (checks running, runs waiting for approval, a required check absent), leaves it green; its step summary lists each PR and ends with "Merged n, still waiting n, refused n" (#69).
+
 ## Local builds on the desktop
 
 Use them when Actions cannot build the app (no API credit, or a build model too slow for the stack: DeepSeek took 61 minutes per story on Gradle at PulsePath). The `factory-local-build` skill keeps the roles apart:
@@ -66,6 +68,7 @@ Without these, local work is invisible: at PulsePath 63 sub-agents and about $21
 | `check` fails in the build, green in PR CI | database still holds a migration's first draft | fixed: `pg-reset.sh` |
 | Red run "workflow file issue", no jobs, by `github-actions[bot]` | phantom run from a workflow-token push (sync), ended when the branch was deleted | nothing: the scheduler deletes it, `land` ignores it; a run with jobs is a real failure |
 | `land`: runs "wait for approval" on a head pushed by sync | the same phantom runs, still waiting | push by hand or dispatch the listed workflows on the branch, then land again |
+| Auto-land green but a PR does not merge | it is still waiting (see the run's step summary) | read that PR's line in the summary: approve or re-run what it names |
 | Issue built twice | queued dispatch plus scheduler | fixed: `on-hold` and selection rules; check the state issue |
 | Anything | | time-box waits to 60 minutes, then check run steps, head commit, mergeability, checks |
 

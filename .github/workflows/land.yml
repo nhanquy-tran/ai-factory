@@ -4,7 +4,8 @@ name: land
 # finished green, no hold label (needs-human, review-/architect-changes-needed, on-hold). Each goes through
 # `ai-factory land`: update from main once, wait for the checks on the new head, require factory/review (and the
 # risk gate), plus land.require, then squash-merge that exact head. Spec PRs land only with land.specs on and
-# factory/architect passed.
+# factory/architect passed. The run is red only for a refusal (conflict, blocking label, failed check or run,
+# failed merge); nothing ready, or PRs still waiting, is green with the list in the step summary.
 # Needs FACTORY_TOKEN: merges and branch updates by the workflow token start no workflows, so CI would never run
 # on an updated PR and nothing would react to the merge.
 
