@@ -252,7 +252,8 @@ async function load() {
     renderAll();
     setInfo(repo, { locked: false, reason: "", counts: P.projectCounts(state.issues, state.pulls), spend: P.spendSince(state.metrics, Date.now() - WEEK_MS), spendKnown: true, at: Date.now() });
     $("status").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-    await Promise.all([renderSpecs(), renderLander(), renderFirstPass().catch((e) => put("first-pass", sectionNote(`Could not measure first pass: ${e.message}`)))]);
+    await Promise.all([renderSpecs(), renderLander(), renderFirstPass().catch((e) => put("first-pass", sectionNote(`Could not measure first pass: ${e.message}`))),
+      renderWaits().catch((e) => put("waits", sectionNote(`Could not measure the waits: ${e.message}`)))]);
   } catch (e) {
     if (stale()) return;
     snapshots.delete(repo);
@@ -286,6 +287,7 @@ function restoreSnapshot(repo) {
   renderSpecs().catch((e) => showBanner(`Could not load: ${e.message}`));
   renderLander().catch((e) => showBanner(`Could not load the lander: ${e.message}`));
   renderFirstPass().catch((e) => put("first-pass", sectionNote(`Could not measure first pass: ${e.message}`)));
+  renderWaits().catch((e) => put("waits", sectionNote(`Could not measure the waits: ${e.message}`)));
   return true;
 }
 
@@ -971,6 +973,73 @@ async function renderFirstPass() {
       <td>${g.model}</td><td class="num">${g.prs}</td><td class="num">${g.firstPass}</td><td class="num"><strong>${Math.round(g.rate * 100)}%</strong></td>
       <td class="wrap">${Object.entries(g.reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ") || "—"}</td>
     </tr>`)}</tbody></table>` : html`<p class="muted">No merged factory build PR in the last 60 merged PRs.</p>`);
+}
+
+// ---------- waits from spec to merge ----------
+
+// With a token: 3 GraphQL calls for the last 60 issues, 2 for 200 PRs, 1 for the Factory state edits, 1 REST call for
+// the last 100 scheduler runs; kept 10 minutes per repo. Rules are in wait-core.js, shared with scripts/wait-times.mjs.
+const WAIT_ISSUE_PAGES = 3;
+const WAIT_PR_PAGES = 2;
+const waitCache = new Map();
+
+async function waitData(repo) {
+  const hit = waitCache.get(repo);
+  if (hit && Date.now() - hit.at < FIRST_PASS_MS) return hit.data;
+  const [owner, name] = repo.split("/");
+  const query = async (q, variables) => {
+    const res = await gh("/graphql", { method: "POST", body: { query: q, variables: { owner, name, ...variables } } });
+    if (res.errors) throw new Error(res.errors.map((e) => e.message).join("; "));
+    return res.data.repository;
+  };
+  const paged = async (q, key, pages) => {
+    const out = [];
+    let cursor = null;
+    for (let page = 0; page < pages; page++) {
+      const conn = (await query(q, { cursor }))[key];
+      out.push(...conn.nodes);
+      if (!conn.pageInfo.hasNextPage) break;
+      cursor = conn.pageInfo.endCursor;
+    }
+    return out;
+  };
+  const [issues, prs, stateRepo, runs] = await Promise.all([
+    paged(WaitCore.ISSUES_QUERY, "issues", WAIT_ISSUE_PAGES),
+    paged(WaitCore.PRS_QUERY, "pullRequests", WAIT_PR_PAGES),
+    query(WaitCore.STATE_QUERY, {}),
+    gh(`/repos/${repo}/actions/workflows/factory-scheduler.yml/runs?status=success&per_page=100`)
+      .then((r) => r.workflow_runs.map((x) => ({ at: x.run_started_at }))).catch(() => []),
+  ]);
+  const data = WaitCore.breakdown({ issues, prs, stateIssue: stateRepo.issues.nodes[0] || null, runs });
+  waitCache.set(repo, { at: Date.now(), data });
+  return data;
+}
+
+async function renderWaits() {
+  const repo = project.repo;
+  if (!getToken()) {
+    put("waits", html`<p class="muted">Add a token to measure it (GitHub GraphQL needs one).</p>`);
+    return;
+  }
+  const b = await waitData(repo);
+  if (repo !== project.repo) return;
+  if (!b.rows.length) {
+    put("waits", html`<p class="muted">No issue with a spec or build PR in the last 60 issues.</p>`);
+    return;
+  }
+  const steps = WaitCore.STEPS.map((s) => {
+    const xs = b.rows.map((r) => r.steps[s.key]).filter((x) => x !== null);
+    return { ...s, n: xs.length, median: median(xs), total: b.totals[s.key] };
+  });
+  const queue = sumOf(Object.values(b.causes), (x) => x);
+  const causes = Object.entries(b.causes).sort((a, c) => c[1] - a[1]);
+  put("waits", html`<table class="steps">
+    <thead><tr><th>Step</th><th class="num">Issues</th><th class="num">Median</th><th class="num">Total</th></tr></thead>
+    <tbody>${steps.map((s) => html`<tr><td>${s.label}</td><td class="num">${s.n}</td><td class="num">${s.n ? short(s.median) : "—"}</td><td class="num">${short(s.total)}</td></tr>`)}</tbody></table>
+    <table class="steps">
+    <thead><tr><th>Queue cause</th><th class="num">Total</th><th class="num">Share</th><th class="num" title="Issues where this was the longest part of the queue">Longest for</th></tr></thead>
+    <tbody>${causes.map(([cause, v]) => html`<tr><td>${cause}</td><td class="num">${short(v)}</td><td class="num">${queue ? Math.round((v / queue) * 100) : 0}%</td><td class="num">${b.rows.filter((r) => r.longest === cause).length}</td></tr>`)}</tbody></table>
+    <p class="muted small">${b.covered.runs} scheduler runs, ${b.covered.withNotes} with their notes kept.</p>`);
 }
 
 // ---------- issue timeline ----------
@@ -1733,14 +1802,14 @@ function resetView() {
   project.sets = P.workflowSets([]);
   project.setsReady = false;
   const loading = sectionNote(`Loading ${project.repo}…`);
-  for (const id of ["board-cols", "lander-tiles", "lander-body", "specs-body", "runs-body", "cost-issues", "health-issues", "first-pass"]) put(id, loading);
+  for (const id of ["board-cols", "lander-tiles", "lander-body", "specs-body", "runs-body", "cost-issues", "health-issues", "first-pass", "waits"]) put(id, loading);
   for (const id of ["agent-time", "cost-tiles", "health-tiles"]) put(id, "");
   renderWorkflow();
 }
 
 function renderLocked(reason) {
   const note = sectionNote(`🔒 ${projectName(project.repo)}: ${reason}.`);
-  for (const id of ["board-cols", "lander-tiles", "lander-body", "specs-body", "runs-body", "cost-issues", "health-issues", "first-pass", "workflow-flow"]) put(id, note);
+  for (const id of ["board-cols", "lander-tiles", "lander-body", "specs-body", "runs-body", "cost-issues", "health-issues", "first-pass", "waits", "workflow-flow"]) put(id, note);
   put("workflow-filter", "");
   put("workflow-detail", "");
 }

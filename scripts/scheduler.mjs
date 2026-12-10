@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { riskOf } from "./risk-tier.mjs";
-import { RISK_LABELS, byUnblocking, dependsOn, laneOf, onClaude, parseRefs, plan, planSpecs, queueNote } from "./scheduler-rules.mjs";
+import { RISK_LABELS, byUnblocking, dependsOn, laneOf, resolveDeps, onClaude, parseRefs, plan, planSpecs, queueNote } from "./scheduler-rules.mjs";
 import { isModule, specRules } from "./spec-lint.mjs";
 import { untilFrom } from "./usage-limit.mjs";
 
@@ -50,6 +50,8 @@ const byNumber = new Map(issues.map((i) => [i.number, { ...i, labelNames: i.labe
 const open = [...byNumber.values()].filter((i) => i.state === "OPEN");
 const has = (i, ...labels) => labels.some((l) => i.labelNames.includes(l));
 const isDone = (n) => byNumber.get(n)?.state === "CLOSED";
+const prs = ghJson("pr", "list", "--repo", repo, "--state", "all", "--limit", "300", "--json", "number,headRefName,state,body");
+const depsOf = (number, body, proposal) => resolveDeps(dependsOn(body, proposal), prs, (n) => byNumber.has(n), number);
 
 const busy = open
   .filter((i) => has(i, "build-now", "in-progress", "in-review"))
@@ -89,7 +91,7 @@ const ready = open
   .map((i) => {
     const change = changeOf(i.number);
     const claude = onClaude({ risky: riskyIssue(i, change), buildProvider, highProvider });
-    return { number: i.number, title: i.title, deps: dependsOn(i.body, change.proposal), ...change, claude };
+    return { number: i.number, title: i.title, deps: depsOf(i.number, i.body, change.proposal), ...change, claude };
   });
 
 // Specs being written use an agent slot too (only when the factory writes specs in Actions).
@@ -97,7 +99,7 @@ const specsRunning = specsInActions ? open.filter((i) => has(i, "needs-spec", "s
 // Critical path first: every open issue's dependencies, from its change when it has one, else from its body.
 const graph = open.filter((i) => !isDone(i.number)).map((i) => {
   const r = ready.find((x) => x.number === i.number);
-  return { number: i.number, deps: r ? r.deps : dependsOn(i.body, changeOf(i.number).proposal) };
+  return { number: i.number, deps: r ? r.deps : depsOf(i.number, i.body, changeOf(i.number).proposal) };
 });
 const ordered = byUnblocking(ready, graph);
 const moduleRules = specRules();
@@ -112,11 +114,10 @@ for (const d of decisions.filter((x) => x.start)) {
 
 let specDecisions = [];
 if (specsInActions) {
-  const prs = ghJson("pr", "list", "--repo", repo, "--state", "all", "--limit", "100", "--json", "number,headRefName,state,body");
   const autopilot = open
     .filter((i) => has(i, "autopilot"))
     .sort((a, b) => a.number - b.number)
-    .map((i) => ({ number: i.number, labelNames: i.labelNames, deps: dependsOn(i.body, null) }));
+    .map((i) => ({ number: i.number, labelNames: i.labelNames, deps: depsOf(i.number, i.body, null) }));
   const running = busy.filter((b) => b.running).length + actions.length + specsRunning;
   specDecisions = planSpecs({ autopilot, byNumber, prs, running, maxParallel });
   for (const d of specDecisions.filter((x) => x.start)) {
