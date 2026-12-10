@@ -8,6 +8,7 @@ Digests propose; they do not change the factory. An idea moves into the core, a 
 
 | Week | Digest | Headline |
 |---|---|---|
+| week ending 2026-12-10 | [2026-12-10.md](2026-12-10.md) | Quiet on standards; restore more base-branch files for checkers, count reworked passes as failures |
 
 ## Format of a digest (`YYYY-MM-DD.md`, the Monday it was written)
 
