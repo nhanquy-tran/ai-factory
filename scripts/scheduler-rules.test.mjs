@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coveredBy, dependsOn, laneLimits, laneOf, onClaude, parseRefs, plan, planSpecs, queueNote, stateOf, byUnblocking } from "./scheduler-rules.mjs";
+import { coveredBy, dependsOn, resolveDeps, laneLimits, laneOf, onClaude, parseRefs, plan, planSpecs, queueNote, stateOf, byUnblocking } from "./scheduler-rules.mjs";
 
 const issue = (number, { deps = [], touches = [], lane = "web", claude = false } = {}) => ({ number, deps, touches, lane, claude });
 const none = () => false;
@@ -192,5 +192,36 @@ describe("byUnblocking", () => {
     const ready = [{ number: 7 }, { number: 5 }, { number: 1 }, { number: 8 }];
     const out = byUnblocking(ready, graph);
     expect(out.map((r) => [r.number, r.unblocks])).toEqual([[1, 3], [5, 1], [7, 0], [8, 0]]);
+  });
+});
+
+// mycrm #288 said "Depends on: #287, #313"; #313 was #287's spec PR. The scheduler only knows issues, so #313 never
+// counted as merged and #288 waited 2.5 h until a person edited the dependency (10 Dec 2026, #70).
+describe("resolveDeps", () => {
+  const prs = [
+    { number: 313, headRefName: "spec/287", state: "MERGED" },
+    { number: 320, headRefName: "factory/290", state: "OPEN" },
+    { number: 330, headRefName: "chore/tidy", state: "MERGED" },
+    { number: 331, headRefName: "chore/open", state: "OPEN" },
+  ];
+  const isIssue = (n) => [287, 288, 290].includes(n);
+
+  it("maps a spec or build PR to the issue it belongs to", () => {
+    expect(resolveDeps([287, 313], prs, isIssue)).toEqual([287]);
+    expect(resolveDeps([320], prs, isIssue)).toEqual([290]);
+  });
+
+  it("drops a merged PR of no issue, keeps an open one and unknown numbers", () => {
+    expect(resolveDeps([330, 331, 999], prs, isIssue)).toEqual([331, 999]);
+  });
+
+  it("never makes an issue depend on itself", () => {
+    expect(resolveDeps([313], prs, isIssue, 287)).toEqual([]);
+  });
+
+  it("with the plan, a dependency on a merged spec PR waits only for its issue", () => {
+    const deps = resolveDeps(dependsOn("Depends on: #287, #313", null), prs, isIssue, 288);
+    const [d] = plan({ ready: [issue(288, { deps, touches: ["a.ts"] })], busy: [], isDone: (n) => n === 287, maxParallel: 3 });
+    expect(d.start).toBe(true);
   });
 });

@@ -81,6 +81,9 @@
       <h3>First pass per build model</h3>
       <div id="first-pass" class="table-wrap"></div>
       <p class="muted small">A merged build PR passed first time only if it had no review fix round (a "changes needed" verdict followed by a commit), no <code>Gate (Claude):</code> fix, no <code>review-overruled</code> or <code>test-arbitrated</code> label, no debugger run and no later revert. Model: the developer's, from the metrics comments. Last 60 merged PRs; needs a token (GraphQL). <code>node scripts/first-pass.mjs owner/repo</code> reads the whole history.</p>
+      <h3>Waits from spec to merge</h3>
+      <div id="waits" class="table-wrap"></div>
+      <p class="muted small">Per issue: needs-spec to spec PR, spec PR to merge, merge to <code>ready</code>, <code>ready</code> to build start (queue), build start to build PR, build PR to merge. The queue is split by the scheduler's note for the issue at each run (dependency, file lock, no free lane, usage limit), "scheduler not run" until the next run after the issue became ready or its dependency merged, "not queued" when a run did not list it, "unknown" after runs whose notes GitHub did not keep (it keeps the last 100 edits of the Factory state issue; a dependency in the issue body is used there). Last 60 issues; needs a token. <code>node scripts/wait-times.mjs owner/repo --logs</code> reads the whole history and the run logs.</p>
       <p class="muted small">Agent steps: Claude Code run time, summed over retries (×n). Gates: from the last agent activity of the phase to the merge. Queue: spec merged to the first build activity. Retries: extra spec or build runs, @claude fix rounds and job re-runs. Click an issue for its timeline.</p>
     </section>
 
@@ -147,6 +150,7 @@
   <script src="projects-core.js?v=dev"></script>
   <script src="lander-core.js?v=dev"></script>
   <script src="first-pass-core.js?v=dev"></script>
+  <script src="wait-core.js?v=dev"></script>
   <script src="app.js?v=dev"></script>
 </body>
 </html>

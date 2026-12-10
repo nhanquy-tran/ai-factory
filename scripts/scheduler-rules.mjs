@@ -20,6 +20,21 @@ export function dependsOn(issueBody, proposal) {
   return [...new Set(numbers)].sort((a, b) => a - b);
 }
 
+// A "Depends on" number may be a pull request, not an issue (mycrm #288 named #287's spec PR). The scheduler only
+// sees issues, so such a number would never count as merged: a spec/<n> or factory/<n> PR stands for issue n, a
+// merged PR of no issue is done, anything else stays. prs: { number, headRefName, state }.
+export function resolveDeps(deps, prs, isIssue, self = null) {
+  const out = [];
+  for (const d of deps) {
+    const pr = isIssue(d) ? null : prs.find((p) => p.number === d);
+    const owner = pr && /^(?:spec|factory)\/(\d+)$/.exec(pr.headRefName || "");
+    const n = owner ? Number(owner[1]) : d;
+    if (pr && !owner && pr.state === "MERGED") continue;
+    if (n !== self && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
 // Database builds have their own lane; migrations that main overtakes are renamed by sync (renumber-migrations.mjs).
 // UI work runs in the web lanes; `scheduler.web_paths` (a regex) says what UI work is for the app's stack.
 export const DEFAULT_WEB_PATHS = "\\.tsx\\b|apps/web/";
