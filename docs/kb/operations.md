@@ -31,6 +31,8 @@ When parallel PRs conflict, sync keeps both sides of append-only files (`paths.a
 
 `ai-factory land <pr>` is a merge queue for repos without one: update from main once, wait for every check and run on that exact head, squash-merge pinned to it (`--match-head-commit`). Risk-high PRs also need a passing `factory/review` or architect check; `--require security,e2e` adds checks. `features.auto_land` lands factory build PRs on its own; spec PRs only with `land.specs` and a passing architect ([decision 0015](../decisions/README.md)).
 
+A push by the workflow token (sync, a build opening its PR) starts no workflows, but GitHub still records a `pull_request` run started by `github-actions[bot]` for each workflow that listens to it. It never runs: it waits as `action_required` (land: "wait for approval") and ends "failure" with no jobs ("workflow file issue") when the merged PR's branch is deleted. These phantom runs are not a fault in the workflow files: the scheduler deletes the failed ones and `land` ignores a failed bot-started `pull_request` run once its jobs API reports 0 jobs (#68). A waiting one still stops `land` on that head until a push by a person or `FACTORY_TOKEN`, or a dispatched run of the same workflow, supersedes it.
+
 ## Local builds on the desktop
 
 Use them when Actions cannot build the app (no API credit, or a build model too slow for the stack: DeepSeek took 61 minutes per story on Gradle at PulsePath). The `factory-local-build` skill keeps the roles apart:
@@ -62,6 +64,8 @@ Without these, local work is invisible: at PulsePath 63 sub-agents and about $21
 | Specs count 0 requirements on the laptop | CRLF line endings | fixed: text is read through `readText` |
 | Red check reports "no tests" for good tests | install without scripts skipped a generator (`wxt prepare`) | set `commands.prepare` |
 | `check` fails in the build, green in PR CI | database still holds a migration's first draft | fixed: `pg-reset.sh` |
+| Red run "workflow file issue", no jobs, by `github-actions[bot]` | phantom run from a workflow-token push (sync), ended when the branch was deleted | nothing: the scheduler deletes it, `land` ignores it; a run with jobs is a real failure |
+| `land`: runs "wait for approval" on a head pushed by sync | the same phantom runs, still waiting | push by hand or dispatch the listed workflows on the branch, then land again |
 | Issue built twice | queued dispatch plus scheduler | fixed: `on-hold` and selection rules; check the state issue |
 | Anything | | time-box waits to 60 minutes, then check run steps, head commit, mergeability, checks |
 
