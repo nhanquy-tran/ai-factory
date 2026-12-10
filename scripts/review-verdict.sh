@@ -31,6 +31,8 @@ gh api "repos/${REPO}/statuses/${SHA}" -f state="$STATE" -f context="factory/rev
 
 gh label create review-changes-needed --repo "$REPO" --color D93F0B \
   --description "AI reviewer asked for changes on the latest commit" > /dev/null 2>&1 || true
+# A fresh verdict ends an earlier owner overrule: it judged an older commit or review.
+gh pr edit "$PR" --repo "$REPO" --remove-label review-overruled > /dev/null 2>&1 || true
 if [ "$VERDICT" = "changes-needed" ]; then
   gh pr edit "$PR" --repo "$REPO" --add-label review-changes-needed > /dev/null || true
 else

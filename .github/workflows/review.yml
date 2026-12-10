@@ -21,13 +21,33 @@ on:
         description: Remove the `re-review` label afterwards (the caller was triggered by it)
         type: boolean
         default: false
+      overrule:
+        description: The owner added `review-overruled`; pass factory/review if no high finding (review-overrule.mjs)
+        type: boolean
+        default: false
     secrets:
       DEEPSEEK_API_KEY: { required: false }
       CLAUDE_API_KEY: { required: false }
       CLAUDE_CODE_OAUTH_TOKEN: { required: false }
 
 jobs:
+  overrule:
+    if: inputs.overrule
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_REF: ${{ inputs.factory_ref }}
+          PR: ${{ inputs.pr }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git clone -q --depth 1 --branch "$FACTORY_REF" https://github.com/nhanquy-tran/ai-factory "$RUNNER_TEMP/core"
+          node "$RUNNER_TEMP/core/scripts/review-overrule.mjs" "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
+
   guard:
+    if: ${{ !inputs.overrule }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
