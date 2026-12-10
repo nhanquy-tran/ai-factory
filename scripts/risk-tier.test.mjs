@@ -97,6 +97,70 @@ describe("riskOf", () => {
     expect(riskOf({ root, change: "c", sensitive: ["auth"], newCapabilityRisky: false }).reasons).toEqual(["database migration", "sensitive capability auth"]);
   });
 
+  // mycrm, 10 Dec 2026: 98 of 110 archived changes replayed as high; 36 only because the design said there was no
+  // migration, and sensitive capabilities named in Touches without a delta spec counted too.
+  it("does not count a design that says there is no migration, or names an earlier one", () => {
+    const design = [
+      "## Data model",
+      "None. No table, column, grant or migration; reads go through the existing RLS policies.",
+      "The owner check is the one in migration 0044. Nothing is dropped or renamed, so this needs no `migration-approved`.",
+      "Adding a stage timestamp would need a new table, which is out of scope; without a migration the list is computed at query time.",
+    ].join("\n");
+    change({ touches: "limit-badge, apps/web/src/Badge.tsx", caps: ["limit-badge"], design });
+    expect(riskOf({ root, change: "c" })).toEqual({ risky: false, reasons: [] });
+  });
+
+  it("still counts a migration the design or tasks add, in any wording", () => {
+    for (const text of [
+      "- [x] 2.1 New migration (next free number): `facts.retired_by`, a check and a grant.",
+      "One add-only migration (next free number on main when built) on `ai_egress_log`.",
+      "The migration takes the next free number when built.",
+      "- [ ] 1.1 Add supabase/migrations/NNNN_badges.sql with RLS.",
+    ]) {
+      change({ touches: "limit-badge", caps: ["limit-badge"], tasks: `${text}\n` });
+      expect(riskOf({ root, change: "c" }).reasons, text).toEqual(["database migration"]);
+    }
+  });
+
+  it("counts a sensitive capability only when the change has a delta spec for it", () => {
+    change({ touches: "limit-badge, auth", caps: ["limit-badge"] });
+    expect(riskOf({ root, change: "c", sensitive: ["auth"] }).risky).toBe(false);
+    change({ touches: "limit-badge, auth", caps: ["limit-badge", "auth"] });
+    expect(riskOf({ root, change: "c", sensitive: ["auth"] }).reasons).toEqual(["sensitive capability auth"]);
+  });
+
+  it("with migration_is_risky off, rates an additive migration normal and a destructive one high", () => {
+    change({ touches: "limit-badge, supabase/migrations", caps: ["limit-badge"], design: "## Data model\n- New table `badges` (owner: limit-badge), forced RLS.\n" });
+    expect(riskOf({ root, change: "c", migrationRisky: false })).toEqual({ risky: false, reasons: [] });
+    change({ touches: "limit-badge, supabase/migrations", caps: ["limit-badge"], design: "## Data model\nThe migration widens the status check: it contains `drop constraint`, so it waits for `migration-approved`.\n" });
+    expect(riskOf({ root, change: "c", migrationRisky: false }).reasons).toEqual(["destructive migration"]);
+    process.env.FC_MIGRATION_RISKY = "off";
+    try {
+      expect(riskOf({ root, change: "c" }).reasons).toEqual(["destructive migration"]);
+    } finally {
+      delete process.env.FC_MIGRATION_RISKY;
+    }
+  });
+
+  it("rates a sensitive-data capability high only when its requirements change together with a migration", () => {
+    const opts = { sensitive: ["auth"], sensitiveData: ["daily-limits"], migrationRisky: false };
+    change({ touches: "daily-limits", caps: ["daily-limits"] });
+    expect(riskOf({ root, change: "c", ...opts }).risky).toBe(false);
+    change({ touches: "daily-limits, supabase/migrations", caps: ["daily-limits"] });
+    expect(riskOf({ root, change: "c", ...opts }).reasons).toEqual(["sensitive data in daily-limits with a migration"]);
+    process.env.FC_SENSITIVE_DATA = "daily-limits";
+    process.env.FC_MIGRATION_RISKY = "off";
+    try {
+      expect(riskOf({ root, change: "c" }).reasons).toEqual(["sensitive data in daily-limits with a migration"]);
+    } finally {
+      delete process.env.FC_SENSITIVE_DATA;
+      delete process.env.FC_MIGRATION_RISKY;
+    }
+    rmSync(join(root, "openspec/changes/c"), { recursive: true });
+    change({ touches: "auth", caps: ["auth"] });
+    expect(riskOf({ root, change: "c", ...opts }).reasons).toEqual(["sensitive capability auth"]);
+  });
+
   it("does not count Gradle modules in Touches as capabilities when the pack names them", () => {
     change({ touches: "limit-badge, app, core", caps: ["limit-badge"] });
     expect(riskOf({ root, change: "c" }).reasons).toEqual(["touches 3 capabilities"]);

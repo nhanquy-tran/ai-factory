@@ -207,6 +207,25 @@ describe("spec rules and risk", () => {
     const env = envOf({});
     expect(env.FC_SPEC_RULES).toBe("{}");
     expect(env.FC_NEW_CAPABILITY_RISKY).toBe("on");
+    expect(env.FC_MIGRATION_RISKY).toBe("on");
+    expect(env.FC_SENSITIVE_DATA).toBe("");
+  });
+
+  it("exports sensitive-data capabilities and the migration switch, and rejects bad risk lists", () => {
+    const risk = { sensitive: ["auth"], sensitive_data: ["capture", "memory"], migration_is_risky: false };
+    expect(loadConfig({ risk }).problems).toEqual([]);
+    const env = envOf({ risk });
+    expect(env.FC_SENSITIVE).toBe("auth");
+    expect(env.FC_SENSITIVE_DATA).toBe("capture,memory");
+    expect(env.FC_MIGRATION_RISKY).toBe("off");
+    expect(env.FC_NEW_CAPABILITY_RISKY).toBe("on");
+    expect(loadConfig({ risk: { sensitive: ["auth"], sensitive_data: "capture", migration_is_risky: "no" } }).problems).toEqual([
+      "risk.migration_is_risky must be true or false",
+      "risk.sensitive_data must be a list of capability names, e.g. [auth, profiles]",
+    ]);
+    expect(loadConfig({ risk: { sensitive: ["auth", "capture"], sensitive_data: ["capture"] } }).problems).toEqual([
+      "risk.sensitive and risk.sensitive_data both list capture",
+    ]);
   });
 
   it("exports the app's spec settings as one line of JSON and the greenfield risk switch", () => {

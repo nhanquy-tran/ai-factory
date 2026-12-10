@@ -57,8 +57,10 @@ tests:                           # how the build runs the test writer's tests; t
 tools:
   allow: []                      # extra allowlist entries for the build agents, e.g. ["Bash(./gradlew:*)"]
 risk:
-  sensitive: [auth, profiles]    # capabilities that always get the architect and two review stages
+  sensitive: [auth, profiles]    # capabilities that get the architect and two review stages when their requirements change
+  sensitive_data: []             # capabilities that do so only together with a migration (their risk is stored data)
   new_capability_is_risky: true  # false for a greenfield app: a new capability alone no longer needs the risky design sections
+  migration_is_risky: true       # false: an additive migration alone is normal; a destructive one stays risky
 spec: {}                         # spec gate overrides; see "Spec gate rules" below
 postgres: { tenant_column: workspace_id, migrate: "npm run db:migrate" }   # node-postgres: tenant column ("" skips it); builds get a Postgres service (image: pgvector/pgvector:pg17), DATABASE_URL, and `migrate` runs first
 models:
@@ -122,6 +124,13 @@ The spec eval (`scripts/spec-lint.mjs`) starts from rules calibrated on Next.js 
 An empty pattern turns its rule off; empty `*_lines` require the heading only. `config.mjs env` checks the values (numbers, valid regexes) and exports the app's `spec:` as `FC_SPEC_RULES`.
 
 `risk.new_capability_is_risky: false` suits a greenfield app where almost every change adds a capability: those changes no longer need `## Data model`, `## Contracts`, `## Failure modes`, `## Alternatives` and `## ADR impact` for that reason alone. Sensitive capabilities, migrations, three or more capabilities, a new dependency, a new ADR and owner labels still make a change risky.
+
+A capability in `risk.sensitive` makes a change risky when the change has a delta spec for it (its requirements change); naming it in `Touches:` alone does not. When most changes touch a sensitive capability or add a migration, so nearly everything gets the architect and two review stages (mycrm: 89 % of changes), narrow the tier:
+
+- `risk.sensitive_data: [...]`: capabilities whose risk is their stored data. They make a change risky only when their requirements change and the change adds a migration. Keep auth, tokens and external access in `risk.sensitive`.
+- `risk.migration_is_risky: false`: an additive migration alone is normal (the pack's migration gates check numbering, RLS and owners). A destructive one (drop, truncate, rename, retype, or a design that says it waits for `migration-approved`) stays risky.
+
+The design's own "no migration" or "None. No table, column or migration" never counts as a migration.
 
 ## Local builds on the desktop
 
