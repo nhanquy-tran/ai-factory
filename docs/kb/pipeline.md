@@ -50,12 +50,14 @@ AFTER  docs job applies "Docs to update"; weekly architecture steward report
 
 ## When a change is risky
 
-`scripts/risk-tier.mjs` decides, deterministically. A spec is **high** risk when it adds a migration, new stored data, touches a capability in `risk.sensitive`, touches three or more capabilities, adds a dependency or an ADR, or (unless `risk.new_capability_is_risky: false`) adds a capability. High risk means:
+`scripts/risk-tier.mjs` decides, deterministically. A spec is **high** risk when it adds a migration (unless `risk.migration_is_risky: false`, which keeps only destructive ones), changes the requirements of a capability in `risk.sensitive` (a delta spec; naming it in `Touches:` is not enough), changes those of a capability in `risk.sensitive_data` together with a migration, touches three or more capabilities, adds a dependency or an ADR, carries an owner label (`full-mode`, `privacy`, `security`), or (unless `risk.new_capability_is_risky: false`) adds a capability. A sentence that says there is no migration ("None. No table, column or migration") or names an earlier one ("migration 0044") does not count. High risk means:
 
 - the design must have `## Data model`, `## Contracts`, `## Failure modes`, `## Alternatives`, `## ADR impact`;
 - the architect reviews before the spec gate;
 - the code review runs in two stages;
 - `models.build_high` builds it when set ([decision 0011](../decisions/README.md)).
+
+**Replay on mycrm (10 Dec 2026, 110 archived changes, its config then):** the old rule rated 98 high (89 %): "database migration" fired on 85, 22 of them only because the design said "no migration"; a sensitive capability on 76 (9 of mycrm's 18 capabilities are sensitive). The fixed rule rates 90 high (82 %) on the same config. With `sensitive: [agent-surface]`, the other eight in `sensitive_data` and `migration_is_risky: false` it rates 51 high (46 %) and keeps 8 of the 10 changes where the architect raised a high finding; the two it drops (HubSpot sync and page) had no sensitive capability and no destructive migration. The architect raised a medium or high on 83 of the 98 specs it reviewed, so its findings do not separate risky from normal changes: any tier that runs it less loses some of them.
 
 ## Light and full mode
 

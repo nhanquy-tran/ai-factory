@@ -35,7 +35,9 @@ export const DEFAULTS = {
   // Agent step timeouts in minutes. Gradle apps need more: each test run compiles modules.
   timeouts: { test_writer: 15, developer: 25, debugger: 15, verdict: 10, verifier: 10 },
   // new_capability_is_risky: false lets a greenfield app add capabilities without the risky design sections.
-  risk: { sensitive: [], new_capability_is_risky: true },
+  // sensitive_data: capabilities risky only when their requirements change together with a migration.
+  // migration_is_risky: false rates an additive migration normal (the pack's migration gates check it).
+  risk: { sensitive: [], sensitive_data: [], new_capability_is_risky: true, migration_is_risky: true },
   // Spec gate overrides (scripts/spec-lint.mjs): built-in rules, then each pack's spec-rules.json, then these.
   spec: {},
   models: {
@@ -233,7 +235,15 @@ export function loadConfig(raw) {
       for (const k of ["check", "build"]) if (s[k] !== undefined && (typeof s[k] !== "string" || /[\n\r]/.test(s[k]))) problems.push(`scope.${k} must be one line`);
     }
   }
-  if (typeof config.risk.new_capability_is_risky !== "boolean") problems.push("risk.new_capability_is_risky must be true or false");
+  for (const k of ["new_capability_is_risky", "migration_is_risky"]) if (typeof config.risk[k] !== "boolean") problems.push(`risk.${k} must be true or false`);
+  const capLists = ["sensitive", "sensitive_data"].map((k) => [k, config.risk[k]]);
+  for (const [k, caps] of capLists) {
+    if (!Array.isArray(caps) || caps.some((c) => typeof c !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(c))) problems.push(`risk.${k} must be a list of capability names, e.g. [auth, profiles]`);
+  }
+  if (capLists.every(([, caps]) => Array.isArray(caps))) {
+    const both = config.risk.sensitive.filter((c) => config.risk.sensitive_data.includes(c));
+    if (both.length) problems.push(`risk.sensitive and risk.sensitive_data both list ${both.join(", ")}`);
+  }
   problems.push(...specProblems(config.spec));
   return { config, problems };
 }
@@ -281,7 +291,9 @@ export function envLines(config, repoName = "") {
     FC_APPEND_ONLY: list(c.paths.append_only),
     FC_SOURCES: list(c.paths.sources),
     FC_SENSITIVE: list(c.risk.sensitive),
+    FC_SENSITIVE_DATA: list(c.risk.sensitive_data),
     FC_NEW_CAPABILITY_RISKY: onOff(c.risk.new_capability_is_risky),
+    FC_MIGRATION_RISKY: onOff(c.risk.migration_is_risky),
     FC_SPEC_RULES: JSON.stringify(c.spec),
     FC_TEST_RUN: c.tests.run,
     FC_TEST_GLOBS: list(c.tests.glob),
