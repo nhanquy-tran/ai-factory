@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Factory Repo Split</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{
+  --bg:#f6f7f9;--surface:#fff;--fg:#1b2230;--muted:#5b6577;--line:#dde2ea;
+  --accent:#2457d6;--accent-soft:#e6edfd;--ok:#16794a;--ok-soft:#e2f4ea;--warn:#a35c00;--warn-soft:#fff1dc;--bad:#b42318;--bad-soft:#fde8e6;
+  --display:"Space Grotesk",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#10141c;--surface:#171d29;--fg:#e5e9f0;--muted:#9aa4b6;--line:#2a3242;
+  --accent:#86a5ff;--accent-soft:#1d2946;--ok:#6fd3a0;--ok-soft:#13301f;--warn:#f0b35c;--warn-soft:#38290f;--bad:#ff8a80;--bad-soft:#3a1714;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10141c;--surface:#171d29;--fg:#e5e9f0;--muted:#9aa4b6;--line:#2a3242;
+  --accent:#86a5ff;--accent-soft:#1d2946;--ok:#6fd3a0;--ok-soft:#13301f;--warn:#f0b35c;--warn-soft:#38290f;--bad:#ff8a80;--bad-soft:#3a1714;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.55}
+.wrap{max-width:1000px;margin:0 auto;padding:40px 16px 72px;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.2;text-wrap:balance}
+h1{font-size:clamp(28px,4.4vw,40px)}h2{font-size:24px}h3{font-size:17px}
+p{margin:0;max-width:72ch}
+ul,ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+section{display:flex;flex-direction:column;gap:16px}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.lede{color:var(--muted);font-size:18px}
+.muted{color:var(--muted)}
+code,pre{font-family:var(--mono);font-size:.88em}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;margin:0;line-height:1.5}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.kpi b{font-family:var(--display);font-size:26px;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:13.5px}
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:500;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tfoot td{font-weight:600;border-top:2px solid var(--line)}
+.pill{display:inline-block;font-family:var(--mono);font-size:11px;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.y{background:var(--ok-soft);color:var(--ok)}.p{background:var(--warn-soft);color:var(--warn)}.no{background:var(--bad-soft);color:var(--bad)}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card.a{border-top:4px solid var(--accent)}.card.b{border-top:4px solid var(--warn)}.card.c{border-top:4px solid var(--ok)}
+.note{background:var(--surface);border-left:3px solid var(--warn);padding:12px 16px;border-radius:0 8px 8px 0}
+.note.ok{border-left-color:var(--ok)}
+.phase{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.phase header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline}
+.phase .d{font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:600}
+.phase .exit{font-size:14.5px;border-top:1px dashed var(--line);padding-top:8px}
+.mock{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
+.mock .bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.mock .brand{font-family:var(--display);font-weight:700}
+.mock .switch{border:1px solid var(--line);border-radius:8px;padding:5px 10px;display:inline-flex;gap:8px;align-items:center;background:var(--bg)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.mock .tabs{display:flex;gap:12px;color:var(--muted);flex-wrap:wrap}
+.mock .tabs b{color:var(--fg);border-bottom:2px solid var(--accent)}
+.mock .menu{margin:0 14px 14px;border:1px solid var(--line);border-radius:8px;max-width:420px;background:var(--surface)}
+.mock .menu div{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+.mock .menu div:last-child{border-bottom:0;color:var(--accent)}
+.mock .menu small{color:var(--muted);font-family:var(--mono);font-size:11.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:12px">
+  <div class="eyebrow">Plan · 28 Nov 2026 · supersedes the extraction phases of the 27 Nov separation plan</div>
+  <h1>Moving the AI factory into its own repository, with one control pane for every project</h1>
+  <p class="lede">The factory now exists as three hand-copied versions that have drifted apart. This plan turns them into one versioned <code>ai-factory</code> repository that Family Guardian, Waypoint and Family Chores all use, and makes the control pane switch between projects.</p>
+</header>
+
+<section>
+  <div class="kpis">
+    <div class="kpi"><b>3 → 1</b><span>factory copies merged into one repo</span></div>
+    <div class="kpi"><b>~19 days</b><span>one engineer with Claude Code (range 15–25)</span></div>
+    <div class="kpi"><b>~4 weeks</b><span>calendar, apps keep building throughout</span></div>
+    <div class="kpi"><b>&lt; $40</b><span>AI spend for the pilot builds that prove each migration</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>Why now</h2>
+  <p>Every improvement is currently made three times or lost. This morning's improvements (scheduler with lanes, spec gate, wiring check, risk-tiered review) exist only in Waypoint. Family Guardian's watchdog, spec workflow, verifier and hidden tests exist only there. Family Chores is an older copy of Waypoint's. One more app would make it four copies.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Capability</th><th>Family Guardian</th><th>Waypoint</th><th>Family Chores</th></tr></thead>
+    <tbody>
+      <tr><td>Build model</td><td>Claude</td><td>DeepSeek or Claude</td><td>DeepSeek or Claude</td></tr>
+      <tr><td>Spec writer in Actions (<code>factory-spec.yml</code>)</td><td><span class="pill y">yes</span></td><td><span class="pill no">desktop</span></td><td><span class="pill no">desktop</span></td></tr>
+      <tr><td>Scheduler</td><td><span class="pill y">autopilot labels</span></td><td><span class="pill y">lanes, queue depth (new)</span></td><td><span class="pill no">no</span></td></tr>
+      <tr><td>Watchdog, evidence refresh, docs job, architecture check</td><td><span class="pill y">yes</span></td><td><span class="pill no">no</span></td><td><span class="pill no">no</span></td></tr>
+      <tr><td>Hidden acceptance tests, verifier</td><td><span class="pill y">yes</span></td><td><span class="pill no">light mode</span></td><td><span class="pill no">light mode</span></td></tr>
+      <tr><td>Architect, two review stages</td><td><span class="pill y">yes</span></td><td><span class="pill y">risk-tiered (new)</span></td><td><span class="pill no">no</span></td></tr>
+      <tr><td>Budget gate, token cost by time of day</td><td><span class="pill no">no</span></td><td><span class="pill y">yes</span></td><td><span class="pill y">yes</span></td></tr>
+      <tr><td>Spec gate in CI, wiring check, PR sync</td><td><span class="pill no">no</span></td><td><span class="pill y">yes (new)</span></td><td><span class="pill no">no</span></td></tr>
+      <tr><td><code>@claude</code> fixer, e2e workflow, CodeQL</td><td><span class="pill y">yes</span></td><td><span class="pill no">no</span></td><td><span class="pill no">no</span></td></tr>
+      <tr><td>Factory code (workflows, scripts, agent prompts)</td><td class="n">3,511 lines</td><td class="n">3,033 lines</td><td class="n">1,987 lines</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Target shape</h2>
+  <div class="grid3">
+    <div class="card a">
+      <h3><code>nhanquy-tran/ai-factory</code></h3>
+      <ul>
+        <li>Reusable workflows (<code>workflow_call</code>): router, spec, build, review, architect, scheduler, sync, watchdog, docs, evidence</li>
+        <li>Scripts, evals, gates and their tests</li>
+        <li>Agent role prompts (core text)</li>
+        <li>Stack pack <code>packs/nextjs-supabase</code>: migration checks, wiring check, Vercel ignore, platform notes</li>
+        <li>Control pane (GitHub Pages) and <code>projects.json</code></li>
+        <li>Factory ADRs and factory learnings; a fixture app for factory CI</li>
+        <li>Tags <code>v1</code>, <code>v1.2.0</code>…</li>
+      </ul>
+    </div>
+    <div class="card b">
+      <h3>Each app repo</h3>
+      <ul>
+        <li><code>.factory/config.yml</code>: commands, paths, lanes, hot files, sensitive capabilities, providers and models per role, budget floor, feature switches</li>
+        <li>Thin caller workflows (about 10 lines each), with the cron schedules and the triggers</li>
+        <li><code>.factory/overlay/&lt;role&gt;.md</code>: app rules appended to a role prompt</li>
+        <li><code>CLAUDE.md</code>, area rules, app ADRs, <code>openspec/</code>, app platform notes</li>
+        <li>Secrets: <code>DEEPSEEK_API_KEY</code>, <code>CLAUDE_API_KEY</code></li>
+      </ul>
+    </div>
+    <div class="card c">
+      <h3>What stays manual</h3>
+      <ul>
+        <li>Claude on the desktop as the delegated gate (FG ADR 0013, Waypoint D14)</li>
+        <li>Spec writing on the desktop where an app prefers it (<code>spec.mode: desktop</code>)</li>
+        <li>Owner approval of irreversible migrations</li>
+        <li>Bumping an app to a new factory version: a PR the gate merges</li>
+      </ul>
+    </div>
+  </div>
+
+<pre><code># .github/workflows/factory-build.yml in an app repo
+name: "Factory 3: build"
+on:
+  workflow_dispatch:
+    inputs: { issue: { required: false } }
+jobs:
+  build:
+    uses: nhanquy-tran/ai-factory/.github/workflows/build.yml@v1
+    with: { issue: "${{ inputs.issue }}", factory_ref: v1 }
+    secrets: inherit</code></pre>
+
+<pre><code># .factory/config.yml in Waypoint
+factory: v1
+packs: [nextjs-supabase]
+mode: light
+commands: { check: npm run check:ci, build: npm run build, lint_fix: npx eslint --fix apps/web }
+paths: { migrations: supabase/migrations, append_only: [packages/shared/src/i18n.ts, packages/shared/src/index.ts] }
+risk: { sensitive: [auth, profiles, linkup, ai-gateway, data-retention, database-schema] }
+models:
+  build: { provider: deepseek, model: deepseek-v4-pro, min_balance_usd: 5 }
+  review: { provider: anthropic, model: claude-sonnet-5-5 }
+scheduler: { max_parallel: 3, web_lanes: 2, min_queue: 5 }
+features: { spec_in_actions: false, hidden_tests: false, watchdog: false, docs_job: false }
+dashboard: { name: Waypoint, colour: "#2f8f6b" }</code></pre>
+  <p class="muted">A called workflow runs in the app's checkout, so it checks out <code>ai-factory</code> at <code>factory_ref</code> into <code>.factory/core/</code> and runs scripts and prompts from there. Agents keep reading the app's own <code>CLAUDE.md</code> and specs.</p>
+</section>
+
+<section>
+  <h2>Decisions to make first</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Decision</th><th>Recommendation</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>D1</td><td>Visibility of <code>ai-factory</code></td><td><b>Public</b></td><td>Family Guardian is public (ADR 0008), and a public repo cannot call reusable workflows in a private one. The factory holds no secrets or client code. If it must be private, Family Guardian has to keep a vendored copy (see D2).</td></tr>
+      <tr><td>D2</td><td>How apps get the factory</td><td><b>Reusable workflows pinned to a tag</b></td><td>One source, no copies to drift. The alternative is a sync bot that opens a PR copying files into each app. It works with any visibility but brings drift back.</td></tr>
+      <tr><td>D3</td><td>Starting point of the core</td><td><b>Waypoint's factory</b>, then port Family Guardian's extras behind feature switches</td><td>Waypoint is the newest, already supports both providers and has today's improvements. Family Guardian's extras (watchdog, spec workflow, hidden tests, verifier, docs, evidence) are self-contained workflows.</td></tr>
+      <tr><td>D4</td><td>Tokens</td><td>Keep <code>GITHUB_TOKEN</code> plus the optional <code>FACTORY_TOKEN</code> per app; a GitHub App later</td><td>A reusable workflow uses the caller's token and secrets (<code>secrets: inherit</code>), so nothing changes for now. Revisit when a fourth project arrives.</td></tr>
+      <tr><td>D5</td><td>Where factory decisions live</td><td>Factory ADRs move to <code>ai-factory/docs/decisions</code>; app ADRs keep a one-line pointer</td><td>FG ADRs 0006, 0007, 0013–0015, 0017–0019, 0022 and 0023 and Waypoint D1–D20 describe the factory, not the apps.</td></tr>
+      <tr><td>D6</td><td>Versioning</td><td>SemVer tags plus a moving <code>v1</code>; apps pin an exact tag</td><td>An app upgrades by a bump PR whose CI proves it still builds. No surprise changes overnight.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Control pane: switching between projects</h2>
+  <p>The pane in <code>tools/factory-dashboard</code> already reads <code>?repo=owner/name</code>, but the repo is fixed at page load, the workflow names and the flow diagram are Family Guardian's, and the page lives in the Family Guardian repo. The plan:</p>
+  <div class="mock" aria-label="Mock-up of the project switcher">
+    <div class="bar">
+      <span class="brand">AI Factory</span>
+      <span class="switch"><span class="dot" style="background:#2f8f6b"></span><b>Waypoint</b><span class="muted">▾</span></span>
+      <span class="tabs"><span>All projects</span><b>Board</b><span>Specs</span><span>Runs</span><span>Cost</span><span>Health</span><span>Workflow</span></span>
+    </div>
+    <div class="menu">
+      <div><span class="dot" style="background:#2457d6"></span><span>Family Guardian <small>2 building · 1 needs you</small></span><small>public</small></div>
+      <div><span class="dot" style="background:#2f8f6b"></span><span><b>Waypoint</b> <small>0 building · queue low</small></span><small>private</small></div>
+      <div><span class="dot" style="background:#b0602c"></span><span>Family Chores <small>idle</small></span><small>private</small></div>
+      <div><span></span><span>+ Add a repository…</span><span></span></div>
+    </div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Change</th><th>Detail</th></tr></thead>
+    <tbody>
+      <tr><td>Project list</td><td><code>projects.json</code> in <code>ai-factory</code> (name, repo, colour) plus projects the viewer adds, kept in browser storage. The menu shows only repos the token can read; a repo without access shows a lock and why.</td></tr>
+      <tr><td>Switch without reload</td><td>Replace the <code>REPO</code> constant with a current-project state; keep <code>?repo=</code> in the URL (shareable, back button works); clear and key every cache by repo; stop the live timer and start it for the new project; remember the last project.</td></tr>
+      <tr><td>Per-project workflows</td><td>Read the project's <code>.factory/config.yml</code> through the contents API: workflow names, features on or off, lanes, models. The Workflow tab draws only the stages the project has; runs and cost use the configured provider and model.</td></tr>
+      <tr><td>All projects tab</td><td>One row per project: building, ready, waiting for the gate, needs you, queue depth, last merge, spend in the last 7 days, first-pass gate rate. Click a row to switch. Polls slowly (every 2 minutes) to stay inside the API rate limit.</td></tr>
+      <tr><td>Actions stay per project</td><td>Merge, label, comment and re-run act only on the selected project, and the confirm dialog names it, so an action never lands in the wrong repo.</td></tr>
+      <tr><td>Token</td><td>One fine-grained token that lists every factory repo (read; write only where actions are wanted). The token dialog shows which projects it reaches.</td></tr>
+      <tr><td>Hosting</td><td>Pages deploys from <code>ai-factory</code> (<code>nhanquy-tran.github.io/ai-factory/</code>). The old Family Guardian Pages URL becomes a redirect that keeps <code>?repo=</code>.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Phases</h2>
+  <div class="phase">
+    <header><h3>0 · Land today's work and decide</h3><span class="d">1 day</span></header>
+    <ul>
+      <li>Merge the Waypoint factory changes (branch <code>chore/factory-to-8</code>) so the core starts from them.</li>
+      <li>Write the decisions D1–D6 as factory ADR 0001–0006 in the new repo; the owner approves.</li>
+      <li>Freeze factory edits in the three app repos until each one is migrated (fixes go to <code>ai-factory</code>).</li>
+    </ul>
+    <p class="exit"><b>Exit:</b> ADRs approved, repo created with branch protection, licence and README.</p>
+  </div>
+  <div class="phase">
+    <header><h3>1 · Core from Waypoint, behind config</h3><span class="d">4 days</span></header>
+    <ul>
+      <li>Copy Waypoint's workflows, scripts, tests and agent prompts into <code>ai-factory</code>; turn each workflow into <code>workflow_call</code> with inputs.</li>
+      <li>A config loader (<code>read-config.mjs</code>, tested) and a setup step that checks out the core at <code>factory_ref</code> and exports the config as environment variables.</li>
+      <li>Replace hard-coded values: commands, paths, git identity ("waypoint-factory"), sensitive capabilities in <code>risk-tier.mjs</code>, append-only files, lanes, provider and models, budget floor.</li>
+      <li>Role prompts: neutral core text plus the app's <code>.factory/overlay/&lt;role&gt;.md</code>. Stack rules (Supabase, Next.js, Vercel) move to <code>packs/nextjs-supabase</code>.</li>
+      <li>Factory CI: the script tests plus <code>actionlint</code> on every workflow.</li>
+    </ul>
+    <p class="exit"><b>Exit:</b> <code>v1.0.0-rc1</code> tagged; all script tests pass in the factory repo.</p>
+  </div>
+  <div class="phase">
+    <header><h3>2 · Pilot on Family Chores</h3><span class="d">1.5 days</span></header>
+    <ul>
+      <li>Smallest, finished, private, no live users: the safest first consumer.</li>
+      <li>Delete its factory copy; add <code>.factory/config.yml</code>, overlays and thin callers; build 2 small new items.</li>
+    </ul>
+    <p class="exit"><b>Exit:</b> 2 items built and merged with evidence tables equal to the old ones and comparable cost.</p>
+  </div>
+  <div class="phase">
+    <header><h3>3 · Control pane with project switcher</h3><span class="d">3 days</span></header>
+    <ul>
+      <li>Move <code>tools/factory-dashboard</code> and its tests to <code>ai-factory/dashboard</code> with the design tokens; deploy to Pages from there.</li>
+      <li>Project state instead of a constant, per-project caches, the switcher, <code>projects.json</code>, add-a-repo, config-driven Workflow tab, All projects tab.</li>
+      <li>Tests for project state and switching in <code>live-core</code> style (pure functions, no network).</li>
+    </ul>
+    <p class="exit"><b>Exit:</b> the pane switches between Family Guardian, Waypoint and Family Chores without a reload, and the old URL redirects.</p>
+  </div>
+  <div class="phase">
+    <header><h3>4 · Waypoint</h3><span class="d">1.5 days</span></header>
+    <ul>
+      <li>Same steps as the pilot. Its factory is the core's source, so the diff is mostly config and deletions.</li>
+      <li>Verify the scheduler, sync and architect workflows from the caller side (dry runs first).</li>
+    </ul>
+    <p class="exit"><b>Exit:</b> 3 items built overnight through the scheduler on <code>v1</code>.</p>
+  </div>
+  <div class="phase">
+    <header><h3>5 · Port Family Guardian's extras</h3><span class="d">4 days</span></header>
+    <ul>
+      <li>Behind feature switches: <code>factory-spec.yml</code> (spec writer in Actions), watchdog and revive-schedules, evidence refresh, docs job, architecture steward, verifier, hidden acceptance tests, <code>@claude</code> fixer.</li>
+      <li>Merge the two schedulers: Waypoint's lanes and queue depth plus Family Guardian's <code>autopilot</code> labels, dependency order and spec starting.</li>
+      <li>Stack pack additions from Family Guardian: Chrome extension (<code>wxt prepare</code>) checks as a second pack, <code>extension-wxt</code>.</li>
+    </ul>
+    <p class="exit"><b>Exit:</b> <code>v1.1.0</code>; every Family Guardian workflow has an equivalent in the core.</p>
+  </div>
+  <div class="phase">
+    <header><h3>6 · Family Guardian</h3><span class="d">3 days</span></header>
+    <ul>
+      <li>Largest and public, with live users and installed extensions: migrate last, outside a build run.</li>
+      <li>Delete factory workflows, scripts, agent prompts and <code>tools/factory-dashboard</code>; keep app CI (<code>ci.yml</code>, <code>e2e.yml</code>, <code>codeql.yml</code>, <code>supabase-migrate.yml</code>, Dependabot).</li>
+      <li>Move factory ADRs and <code>docs/factory-learnings.md</code> (split into factory, stack and app rows); leave pointers. Update <code>CLAUDE.md</code>, <code>docs/factory.md</code> and the skills that name moved paths.</li>
+    </ul>
+    <p class="exit"><b>Exit:</b> 3 Family Guardian items built on <code>v1.1.x</code>, including one risky item with the architect and two review stages.</p>
+  </div>
+  <div class="phase">
+    <header><h3>7 · Keep it healthy</h3><span class="d">1 day + ongoing</span></header>
+    <ul>
+      <li>Release workflow: on a tag, open a bump PR in every project in <code>projects.json</code>.</li>
+      <li>A fixture app in <code>ai-factory</code> and a nightly job that runs one spec-and-build cycle on it, so a factory change is proven before any app sees it.</li>
+      <li>Factory issues are filed in <code>ai-factory</code>; app issues stay in the app.</li>
+    </ul>
+    <p class="exit"><b>Exit:</b> one factory change released and rolled out to all three apps through bump PRs.</p>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Phase</th><th class="n">Days</th><th>Week</th></tr></thead>
+    <tbody>
+      <tr><td>0 Decide</td><td class="n">1</td><td>1</td></tr>
+      <tr><td>1 Core from Waypoint</td><td class="n">4</td><td>1–2</td></tr>
+      <tr><td>2 Pilot: Family Chores</td><td class="n">1.5</td><td>2</td></tr>
+      <tr><td>3 Control pane</td><td class="n">3</td><td>2–3</td></tr>
+      <tr><td>4 Waypoint</td><td class="n">1.5</td><td>3</td></tr>
+      <tr><td>5 Family Guardian extras</td><td class="n">4</td><td>3–4</td></tr>
+      <tr><td>6 Family Guardian</td><td class="n">3</td><td>4</td></tr>
+      <tr><td>7 Release loop</td><td class="n">1</td><td>4</td></tr>
+    </tbody>
+    <tfoot><tr><td>Total</td><td class="n">19</td><td>about 4 weeks</td></tr></tfoot>
+  </table></div>
+  <p class="muted">Phase 3 depends only on phase 0 and can run in parallel with phases 1–2 as its own session.</p>
+</section>
+
+<section>
+  <h2>Risks</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>A factory change breaks every app at once</td><td>Apps pin exact tags; bump PRs run the app's CI; fixture app runs nightly before a release.</td></tr>
+      <tr><td>Reusable workflow limits (nesting depth, <code>concurrency</code> names, outputs, permissions must be granted by the caller)</td><td>Phase 1 spike on Family Chores before porting everything; callers declare the permissions each workflow needs.</td></tr>
+      <tr><td>Prompts read from the wrong place (agents look for <code>.claude/agents</code>)</td><td>Prompts say "Follow <code>.factory/core/agents/&lt;role&gt;.md</code> and <code>.factory/overlay/&lt;role&gt;.md</code>"; a gate checks both files exist before an agent step.</td></tr>
+      <tr><td>Migrating while builds are in flight</td><td>Migrate each app with no issue in <code>build-now</code>, <code>in-progress</code> or <code>in-review</code>; set <code>FACTORY_SCHEDULER=off</code> first.</td></tr>
+      <tr><td>Family Guardian's public repo exposes factory internals</td><td>Already the case today; D1 keeps it that way. Client projects use their own private app repos; only the factory is shared.</td></tr>
+      <tr><td>Desktop gate habits and memories name old paths</td><td>Update <code>CLAUDE.md</code>, skills and the gate procedure in each app in the same migration PR.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Not in this plan</h2>
+  <p>From the 27 Nov separation plan, these stay as later work: a neutral runner interface for OpenAI and open-weight models beyond today's Claude Code with a DeepSeek endpoint, the automatic triage of problems into factory, stack and app backlogs, a model gateway, and brownfield onboarding. The repo split above is the foundation they need, and it pays off on its own: one place to improve the factory and one pane to run every project.</p>
+  <div class="note ok"><b>First step:</b> merge Waypoint's <code>chore/factory-to-8</code>, then approve D1 (public factory repo) and D3 (start from Waypoint). Everything else follows from those two.</div>
+</section>
+
+</div>
+</body>
+</html>

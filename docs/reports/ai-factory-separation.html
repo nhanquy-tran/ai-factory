@@ -1,0 +1,541 @@
+<title>AI Factory Separation Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+/* Layout: one reading column (~760px) with wide blocks (tables, diagram, timeline) allowed to 1040px. */
+:root {
+  --bg: #f6f7f8;
+  --surface: #ffffff;
+  --fg: #1b2228;
+  --muted: #5b6670;
+  --line: #d9dee3;
+  --accent: #0d6b70;
+  --accent-soft: #e1f0f0;
+  --warn: #9a5b00;
+  --warn-soft: #fbefd9;
+  --bad: #a3322a;
+  --good: #2c7a3f;
+  --bar1: #0d6b70; --bar2: #3a7fb8; --bar3: #7a5fb0; --bar4: #b0602c;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171b; --surface: #1a2126; --fg: #e3e8ec; --muted: #9aa6b0; --line: #2c363d;
+    --accent: #4fb7b9; --accent-soft: #163536; --warn: #e0a54a; --warn-soft: #3a2d15;
+    --bad: #e07a70; --good: #6cc282;
+    --bar1: #3aa5a8; --bar2: #5d9bd1; --bar3: #a08ad6; --bar4: #d4864e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171b; --surface: #1a2126; --fg: #e3e8ec; --muted: #9aa6b0; --line: #2c363d;
+  --accent: #4fb7b9; --accent-soft: #163536; --warn: #e0a54a; --warn-soft: #3a2d15;
+  --bad: #e07a70; --good: #6cc282;
+  --bar1: #3aa5a8; --bar2: #5d9bd1; --bar3: #a08ad6; --bar4: #d4864e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 16px/1.6 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 80px;
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 56px; }
+.col { max-width: 760px; }
+section { display: grid; gap: 18px; min-width: 0; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 2.9rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.6rem; font-weight: 600; padding-top: 14px; border-top: 2px solid var(--fg); }
+h3 { font-size: 1.15rem; font-weight: 600; }
+p, ul, ol { margin: 0; }
+ul, ol { padding-left: 1.2em; display: grid; gap: 6px; }
+.eyebrow { font: 500 0.75rem/1 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--fg); }
+.muted { color: var(--muted); }
+small, .small { font-size: 0.85rem; }
+code, pre { font-family: var(--f-mono); font-size: 0.85em; }
+code { background: var(--accent-soft); padding: 1px 5px; border-radius: 3px; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; overflow-x: auto; margin: 0; line-height: 1.5; }
+pre code { background: none; padding: 0; }
+a { color: var(--accent); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 24px; font: 0.85rem var(--f-mono); color: var(--muted); }
+
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.fig { background: var(--surface); padding: 16px 18px; display: grid; gap: 4px; align-content: start; }
+.fig b { font: 600 1.7rem/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.fig span { font-size: 0.85rem; color: var(--muted); }
+
+.verdict { background: var(--accent-soft); border-left: 4px solid var(--accent); padding: 16px 20px; border-radius: 0 6px 6px 0; display: grid; gap: 8px; }
+.note { background: var(--warn-soft); border-left: 4px solid var(--warn); padding: 14px 18px; border-radius: 0 6px 6px 0; }
+
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 0.78rem var(--f-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--bg); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tfoot td { font-weight: 600; border-top: 2px solid var(--line); }
+
+.lvl { display: inline-block; font: 500 0.72rem/1 var(--f-mono); padding: 4px 7px; border-radius: 3px; white-space: nowrap; }
+.lvl.h { background: var(--bad); color: var(--surface); }
+.lvl.m { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
+.lvl.l { background: var(--accent-soft); color: var(--accent); }
+.lvl.n { border: 1px solid var(--line); color: var(--muted); }
+
+.layers { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.layer { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--c, var(--accent)); border-radius: 6px; padding: 16px; display: grid; gap: 8px; align-content: start; }
+.layer ul { font-size: 0.9rem; }
+
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.split > * { min-width: 0; }
+
+/* Timeline */
+.gantt { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px; overflow-x: auto; }
+.g-inner { min-width: 680px; display: grid; gap: 8px; }
+.g-row { display: grid; grid-template-columns: 210px 1fr; align-items: center; gap: 12px; }
+.g-label { font-size: 0.88rem; line-height: 1.3; }
+.g-label small { color: var(--muted); display: block; font-family: var(--f-mono); font-size: 0.75rem; }
+.g-track { position: relative; height: 26px; background: repeating-linear-gradient(90deg, transparent 0 calc(100%/12 - 1px), var(--line) calc(100%/12 - 1px) calc(100%/12)); border-radius: 3px; }
+.g-bar { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; background: var(--c); color: #fff; font: 500 0.72rem/20px var(--f-mono); padding: 0 6px; white-space: nowrap; overflow: hidden; }
+.g-scale { display: grid; grid-template-columns: 210px 1fr; gap: 12px; }
+.g-weeks { display: grid; grid-template-columns: repeat(12, 1fr); font: 0.72rem var(--f-mono); color: var(--muted); }
+.g-ms { position: absolute; top: -2px; bottom: -2px; width: 0; border-left: 2px dashed var(--fg); }
+
+.phase { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 18px; display: grid; gap: 10px; }
+.phase header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; align-items: baseline; }
+.phase .days { font: 600 0.9rem var(--f-mono); color: var(--accent); }
+.phase .exit { font-size: 0.9rem; border-top: 1px dashed var(--line); padding-top: 8px; }
+
+.calc { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 18px; display: grid; gap: 16px; }
+.calc-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.calc label { display: grid; gap: 4px; font-size: 0.82rem; color: var(--muted); }
+.calc input { font: 500 1rem var(--f-mono); padding: 7px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); width: 100%; }
+.calc input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.calc-out { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.calc-out div { border-top: 2px solid var(--accent); padding-top: 8px; display: grid; gap: 2px; }
+.calc-out b { font: 600 1.35rem var(--f-display); font-variant-numeric: tabular-nums; }
+.calc-out span { font-size: 0.8rem; color: var(--muted); }
+
+pre.mermaid { background: var(--surface); text-align: center; }
+@media (max-width: 560px) {
+  .g-row, .g-scale { grid-template-columns: 130px 1fr; }
+  h2 { font-size: 1.35rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+
+<div class="wrap">
+
+<header class="col" style="display:grid;gap:14px">
+  <span class="eyebrow">Roadmap · analysis</span>
+  <h1>AI Factory Separation Plan</h1>
+  <p class="lede">Turning the factory that builds Family Guardian into a standalone product that builds other small and medium applications (under 200K lines), picks its model per project and role, and sends every problem it finds to the right backlog.</p>
+  <div class="meta"><span>27 Nov 2026</span><span>Basis: family-guardian @ 59b4fa1</span><span>Run data: 344 agent runs, 17–25 Nov</span></div>
+</header>
+
+<section class="col">
+  <div class="verdict">
+    <strong>Recommendation</strong>
+    <p>Do it in seven phases over about 12 weeks for one engineer (roughly 57 person-days, range 45–70). Parameterise inside Family Guardian first, then extract, then add other model providers behind a runner interface. Family Guardian stays the first consumer throughout and must keep building at every step.</p>
+    <p>The factory needs <b>three layers, not two</b>: factory core, stack packs (Next.js, Supabase, Vercel and similar knowledge), and the application. 8 of the 31 recorded learnings belong to the stack, not the factory or the app.</p>
+  </div>
+  <div class="figures">
+    <div class="fig"><b>~57 d</b><span>engineering effort, one person (45–70)</span></div>
+    <div class="fig"><b>~$600–900</b><span>AI spend during the build (benchmarks, pilots, factory CI)</span></div>
+    <div class="fig"><b>$2.28</b><span>agent spend per built item today (37 items, $84.39)</span></div>
+    <div class="fig"><b>12</b><span>call sites tied to Claude Code that need an adapter</span></div>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">1. What exists today</h2>
+  <p class="col">The factory lives inside the Family Guardian repository, mixed with the app. It is already large enough to be a product on its own.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Part</th><th>Where</th><th class="num">Size</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Workflows</td><td><code>.github/workflows/factory-*.yml</code>, <code>claude.yml</code></td><td class="num">11 files · 1,313 lines</td><td>Router, spec, spec-approved, build, review, watchdog, scheduler, docs, evidence, architecture check, <code>@claude</code> fixer</td></tr>
+      <tr><td>Scripts and evals</td><td><code>.github/scripts/</code></td><td class="num">27 files · ~1,660 lines</td><td>Scheduler, risk tier, spec lint, evals, evidence, metrics, watchdog. About half are tests.</td></tr>
+      <tr><td>Agent roles</td><td><code>.claude/agents/</code></td><td class="num">10 files · 299 lines</td><td>spec-writer, architect, test-writer, developer, debugger, verifier, two reviewers, docs-writer, architecture-steward</td></tr>
+      <tr><td>Control pane</td><td><code>tools/factory-dashboard/</code></td><td class="num">~2,100 lines</td><td>Static page, already takes <code>?repo=owner/name</code></td></tr>
+      <tr><td>Decisions and knowledge</td><td><code>docs/decisions/</code>, <code>docs/factory*.md</code></td><td class="num">12 factory ADRs · 31 learnings</td><td>ADRs 0006, 0007, 0013–0015, 0017–0019, 0022, 0023 are factory decisions</td></tr>
+      <tr><td>The app itself</td><td><code>apps/</code>, <code>packages/</code>, <code>supabase/</code>, <code>e2e/</code></td><td class="num">~26,000 lines</td><td>Built by the factory: 36 spec PRs and 37 build PRs merged</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2 class="col">2. Where it is coupled</h2>
+  <div class="split">
+    <div class="col" style="display:grid;gap:10px">
+      <h3>To Family Guardian</h3>
+      <ul>
+        <li>Commands hard-coded in the build gates: <code>npm run check:ci</code>, <code>npm run build</code>, <code>npx vitest run</code>, <code>eslint --fix</code> in <code>apps/web</code>.</li>
+        <li>Paths: <code>supabase/migrations</code> in the guardrails, <code>acceptance/</code>, <code>docs/architecture.md</code>, the hot files list in <code>spec-writer.md</code>.</li>
+        <li>Domain data in code: the sensitive capabilities in <code>risk-tier.mjs</code> (<code>parent-auth</code>, <code>device-pairing</code>…).</li>
+        <li>Stack checks: <code>check-migrations.sh</code>, <code>destructive-sql.mjs</code>, <code>vercel-ignore.sh</code>, the <code>wxt prepare</code> fix in Factory 8.</li>
+        <li>Identity: "You are the developer of the Family Guardian factory", git user <code>family-guardian-factory</code>.</li>
+      </ul>
+    </div>
+    <div class="col" style="display:grid;gap:10px">
+      <h3>To Claude</h3>
+      <ul>
+        <li>12 steps call <code>anthropics/claude-code-action@v1</code> with <code>CLAUDE_API_KEY</code>.</li>
+        <li>Guardrails are Claude Code permission rules (<code>--allowedTools</code>, <code>--disallowedTools "Edit(acceptance/**)"</code>). Other harnesses use different permission models.</li>
+        <li>Metrics parse Claude Code's <code>execution_file</code> (<code>total_cost_usd</code>, <code>permission_denials</code>).</li>
+        <li>Knowledge conventions: <code>CLAUDE.md</code>, <code>.claude/agents</code>, <code>.claude/skills</code>, hooks. Prompts name Claude tools ("Read, Glob and Grep").</li>
+        <li>The human gate is Claude in an interactive session (ADR 0013). That can stay.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Component</th><th>App coupling</th><th>Model coupling</th><th>Extraction work</th></tr></thead>
+    <tbody>
+      <tr><td>factory-build.yml (484 lines, 5 agent steps, 6 gates)</td><td><span class="lvl h">high</span></td><td><span class="lvl h">high</span></td><td>Biggest job: commands, paths and guardrails to config; agent steps behind a runner</td></tr>
+      <tr><td>factory-spec.yml, spec lint, risk tier</td><td><span class="lvl m">medium</span></td><td><span class="lvl m">medium</span></td><td>Sensitive capabilities and hot files to config</td></tr>
+      <tr><td>Agent role prompts</td><td><span class="lvl m">medium</span></td><td><span class="lvl m">medium</span></td><td>Split into a neutral core role, a stack pack section and an app overlay</td></tr>
+      <tr><td>Evidence, metrics, verdict scripts</td><td><span class="lvl l">low</span></td><td><span class="lvl h">high</span></td><td>Metrics need one normalised format per provider</td></tr>
+      <tr><td>Router, scheduler, watchdog, revive</td><td><span class="lvl n">none</span></td><td><span class="lvl n">none</span></td><td>Move as they are</td></tr>
+      <tr><td>Dashboard</td><td><span class="lvl l">low</span></td><td><span class="lvl l">low</span></td><td>Multi-repo view, provider and model columns</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="col">
+  <h2>3. Three layers, not two</h2>
+  <p>I sorted the 31 rows of <code>docs/factory-learnings.md</code> by where the fix belongs. This is the closest evidence we have of how future issues will split.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Where the fix belongs</th><th class="num">Rows</th><th>Examples</th></tr></thead>
+    <tbody>
+      <tr><td><b>Factory core</b></td><td class="num">19</td><td>Wrong change picked by the build, review concurrency cancelling runs, turn caps wasting tokens, scheduler gaps, heredoc breaking an eval script</td></tr>
+      <tr><td><b>Stack pack</b></td><td class="num">8</td><td>Supabase CLI needs <code>--yes</code>, migration timestamps, Vercel preview limits and quotas, <code>wxt prepare</code> skipped by <code>--ignore-scripts</code></td></tr>
+      <tr><td><b>Application</b></td><td class="num">4</td><td>IP hashing needs an ADR, pairing codes must revoke older ones. All four became generic spec-writer rules too.</td></tr>
+    </tbody>
+  </table></div>
+  <p>So a two-way split (app or factory) would push a quarter of the issues into the wrong place. A stack pack is a versioned bundle of checks, prompt rules and platform notes for one technology. The next Next.js and Supabase app inherits the 8 lessons for free.</p>
+</section>
+
+<section>
+  <h2 class="col">4. Target architecture</h2>
+  <div class="layers">
+    <div class="layer" style="--c:var(--bar1)">
+      <h3>ai-factory (product repo)</h3>
+      <ul>
+        <li>Reusable workflows (<code>workflow_call</code>), tagged <code>v1</code>, <code>v1.4.0</code></li>
+        <li>Scripts, evals, gates, scheduler, watchdog</li>
+        <li>Neutral role prompts</li>
+        <li>Runner adapters and model registry with prices</li>
+        <li>Dashboard (multi-repo), factory ADRs, factory learnings</li>
+        <li>A small fixture app to test the factory end to end</li>
+      </ul>
+    </div>
+    <div class="layer" style="--c:var(--bar2)">
+      <h3>Stack packs</h3>
+      <ul>
+        <li><code>node-vitest</code>, <code>nextjs-vercel</code>, <code>supabase</code> first</li>
+        <li>Each: extra gates (migration checks), protected paths, prompt rules, platform notes, stack learnings</li>
+        <li>Versioned with the core at first, split later if needed</li>
+      </ul>
+    </div>
+    <div class="layer" style="--c:var(--bar3)">
+      <h3>Application repo</h3>
+      <ul>
+        <li><code>.factory/config.yml</code>: commands, paths, packs, risk rules, models</li>
+        <li>Thin caller workflows (about 10 lines each) and the cron schedules</li>
+        <li><code>AGENTS.md</code> and area rules, app learnings, app ADRs</li>
+        <li><code>openspec/</code> specs and changes</li>
+      </ul>
+    </div>
+  </div>
+  <pre class="mermaid">
+flowchart LR
+  subgraph APP[Application repo]
+    CFG[.factory/config.yml]
+    CALL[caller workflows + cron]
+    KN[AGENTS.md · specs · app learnings]
+  end
+  subgraph CORE[ai-factory @v1]
+    WF[reusable workflows]
+    GATES[gates and evals]
+    RUN[runner interface]
+    TRI[triage step]
+  end
+  subgraph PACKS[stack packs]
+    SP[nextjs-vercel · supabase · node-vitest]
+  end
+  subgraph MODELS[model providers]
+    A[Anthropic]
+    O[OpenAI]
+    X[open-weight models]
+  end
+  CALL --> WF
+  CFG --> WF
+  WF --> GATES
+  SP --> GATES
+  WF --> RUN
+  RUN --> A
+  RUN --> O
+  RUN --> X
+  GATES --> TRI
+  TRI -->|app issue| APP
+  TRI -->|stack issue| PACKS
+  TRI -->|factory issue| CORE
+  </pre>
+  <div class="split">
+    <div style="display:grid;gap:8px;min-width:0">
+      <h3>App config (sketch)</h3>
+<pre><code># .factory/config.yml in the app repo
+factory: v1
+packs: [node-vitest, nextjs-vercel, supabase]
+commands:
+  check: npm run check:ci
+  build: npm run build
+  test: npx vitest run {files}
+  lint_fix: npx eslint --fix apps/web
+paths:
+  hidden_tests: acceptance
+  protected: [docs/architecture.md, ".env*"]
+risk:
+  sensitive: [parent-auth, device-pairing, data-retention]
+models:
+  providers_allowed: [anthropic, openai]
+  profile: balanced
+  roles:
+    architect: anthropic/opus      # security, privacy
+    reviewer:  openai/default      # other family than the developer
+triage:
+  factory_repo: org/ai-factory</code></pre>
+    </div>
+    <div style="display:grid;gap:8px;min-width:0">
+      <h3>Caller workflow (sketch)</h3>
+<pre><code># .github/workflows/factory-build.yml in the app repo
+name: Factory 3 build
+on:
+  issues: { types: [labeled] }
+  workflow_dispatch:
+  schedule: [{ cron: "13 15 * * *" }]
+jobs:
+  build:
+    uses: org/ai-factory/.github/workflows/build.yml@v1
+    with: { factory_ref: v1 }
+    secrets: inherit</code></pre>
+      <p class="small muted">GitHub details to design for: cron triggers must stay in the caller repo; the called workflow runs in the caller's checkout, so it fetches its own scripts at <code>factory_ref</code> (pass it explicitly, the called ref is not easy to read); private repos must allow access to the factory repo's workflows; one GitHub App replaces the per-repo <code>FACTORY_TOKEN</code> PAT.</p>
+    </div>
+  </div>
+</section>
+
+<section class="col">
+  <h2>5. Opening up to other models</h2>
+  <p>There are three ways to run a non-Claude model. They are not exclusive; the runner interface lets the factory use any of them per role.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Option</th><th>How</th><th>Good</th><th>Watch out</th></tr></thead>
+    <tbody>
+      <tr><td><b>A. Claude Code, other endpoint</b></td><td>Keep the Claude Code harness; point it at an Anthropic-compatible API (several open-weight providers offer one) or a gateway</td><td>Smallest change; guardrails and metrics keep working</td><td>The harness is tuned for Claude; tool-use quality varies; cost field may be wrong</td></tr>
+      <tr><td><b>B. Vendor harness</b></td><td>OpenAI's Codex CLI or its GitHub Action for OpenAI models</td><td>Best results for that vendor's models</td><td>Different sandbox and permission model; own output format</td></tr>
+      <tr><td><b>C. Neutral harness</b></td><td>An open-source agent CLI that speaks many providers (opencode or similar)</td><td>One harness for every open-weight model</td><td>Younger; more prompt tuning; we own more of the risk</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Recommendation:</b> build a runner interface with two implementations first (Claude Code, Codex). Add open-weight models through option A or C only after they pass the benchmark below. Check the current state of each harness in the phase 4 spike; this area changes month to month.</p>
+
+  <h3>What has to change for this to be safe</h3>
+  <ol>
+    <li><b>Guardrails move from the harness to the workflow.</b> Today "the developer cannot edit tests" is a Claude Code deny rule. After each agent step, a deterministic check compares the diff against the protected paths and fails the step. Allowlists stay as an optimisation, not as the boundary. The tests-not-weakened gate already works this way.</li>
+    <li><b>One metrics format.</b> Every runner writes <code>{provider, model, tokens_in, tokens_out, cost_usd, turns, duration_ms, denied}</code>. When a harness does not report cost, the factory computes it from tokens and the price table in the model registry. The dashboard gets provider and model columns.</li>
+    <li><b>Neutral prompts.</b> <code>AGENTS.md</code> becomes the main knowledge file (<code>CLAUDE.md</code> imports it). Role prompts stop naming Claude tools. A role can carry a small per-runner variant when a model needs different wording.</li>
+    <li><b>Model profiles per project and role.</b> For example <i>balanced</i> (today's setup), <i>economy</i> (open-weight developer, Claude reviewer) and <i>cross-check</i> (reviewer always from a different model family than the producer, a stronger form of "the checker is not the producer").</li>
+    <li><b>A benchmark decides, not a hunch.</b> Replay 15–20 of Family Guardian's 37 built items (spec fixed, tests fixed) per model configuration. Measure: first-pass gate success, hidden test pass rate, rework spend, total $ per item. A model joins a profile only when it beats a threshold. The factory already did this once for the architect on Sonnet (5 of 6 Opus findings at half the cost).</li>
+  </ol>
+  <div class="note">
+    <p><b>Data policy needs an ADR before any client project.</b> Brownfield client code may not be sent to every provider. Each project lists <code>providers_allowed</code>; the runner refuses anything else. For open-weight models from Chinese labs, the low-risk route is to run the weights on EU or US infrastructure you control or contract (self-hosted vLLM, or a Western inference host), not the labs' own hosted APIs. Client contracts decide; the factory only enforces.</p>
+  </div>
+  <p>ADR 0007 skipped the company rule 5 gateway because there was one project. With several projects and providers, a gateway (for example LiteLLM, self-hosted) gives per-project budgets, one audit trail and the provider allow-list in one place. I put it in phase 5, optional until the second client project.</p>
+</section>
+
+<section class="col">
+  <h2>6. Sending each problem to the right backlog</h2>
+  <p>Every failed gate, <code>needs-human</code> label, watchdog restart and gate comment becomes a triage event. A triage step classifies it as <b>factory</b>, <b>stack</b> or <b>app</b>.</p>
+  <ol>
+    <li><b>Rules first.</b> A failing factory script or eval, a parse error, a denied tool call, a timeout, a runner crash or a workflow concurrency problem is factory. A failing migration check or platform build step is stack. A failing app test, a spec question or a contradiction with an app ADR is app. This covers most cases cheaply.</li>
+    <li><b>Model second.</b> What the rules cannot place goes to a small, cheap classification call with the evidence table, returning category and confidence.</li>
+    <li><b>Human confirms.</b> The <code>needs-human</code> comment shows the proposed category; a <code>triage:factory</code>, <code>triage:stack</code> or <code>triage:app</code> label confirms or corrects it. Corrections become test cases for the rules.</li>
+    <li><b>Filing.</b> App issues stay in the app repo (and <code>app-learnings.md</code>). Factory and stack issues are opened in the ai-factory repo by the GitHub App, <b>sanitised</b>: factory version, step, error class, run link, no source code, no issue text from a client repo.</li>
+    <li><b>Metrics.</b> Factory defects per version and per 100 builds, share of app versus factory failures per project. These tell you whether a factory release made things better.</li>
+  </ol>
+  <p>Factory changes keep skipping the factory itself (tooling is built directly with Claude Code), but the fixture app gives every factory PR a real end-to-end run before release.</p>
+</section>
+
+<section class="col">
+  <h2>7. Brownfield projects</h2>
+  <p>Greenfield works the way Family Guardian did. Brownfield (existing code up to 200K lines) needs an onboarding workflow that runs once, then on demand:</p>
+  <ul>
+    <li><b>Inventory:</b> stack detection, commands that pass today, test runner, coverage baseline (the coverage ratchet starts at what exists, ADR 0023).</li>
+    <li><b>Knowledge:</b> generated <code>AGENTS.md</code> and area rules, reviewed by a person.</li>
+    <li><b>Specs on first touch:</b> no attempt to spec the whole system. When an issue touches a capability that has no spec, the spec writer first writes a baseline spec of current behaviour plus characterisation tests, then the delta. The spec PR shows both.</li>
+    <li><b>Context limits:</b> the context budget rules matter more at 200K lines. A per-capability code map (files, entry points) is generated and refreshed by the weekly architecture check.</li>
+  </ul>
+  <p>Expect brownfield items to cost 1.5–2× a greenfield item at first, falling as baseline specs accumulate. Validate this in the pilot.</p>
+</section>
+
+<section>
+  <h2 class="col">8. Roadmap</h2>
+  <p class="col">One engineer working with Claude Code, five days a week. Phases 3 and 4 can run in parallel with a second person, which brings the calendar to about 9 weeks.</p>
+  <div class="gantt"><div class="g-inner" id="gantt"></div></div>
+
+  <div style="display:grid;gap:14px">
+    <article class="phase">
+      <header><h3>Phase 0 · Decide</h3><span class="days">3 days · week 1</span></header>
+      <p>ADRs for: separation and layering, config contract, runner interface, triage policy, data policy for providers, versioning and release policy. Repository name, visibility and licence (Family Guardian is public by ADR 0008; the factory product may not be).</p>
+      <p class="exit"><b>Exit:</b> owner approves the ADRs.</p>
+    </article>
+    <article class="phase">
+      <header><h3>Phase 1 · Parameterise in place</h3><span class="days">8 days · weeks 1–3</span></header>
+      <p>Still inside Family Guardian: introduce <code>.factory/config.yml</code>; replace hard-coded commands, paths, sensitive capabilities, hot files and identity with config reads; split each role prompt into core, stack and app sections; split learnings into factory, stack and app files; move stack checks behind pack switches. Tests for the config loader.</p>
+      <p class="exit"><b>Exit (M1):</b> 3 real Family Guardian items build with no behaviour change; evidence tables match the old ones.</p>
+    </article>
+    <article class="phase">
+      <header><h3>Phase 2 · Extract the product</h3><span class="days">10 days · weeks 3–5</span></header>
+      <p>Create the ai-factory repo; move workflows as <code>workflow_call</code>, scripts, prompts, dashboard and factory ADRs; publish <code>v1</code>. Replace the PAT with a GitHub App. Build the fixture app and a CI job that runs one spec-and-build cycle on it for every factory PR. Family Guardian switches to thin callers pinned to <code>@v1</code>. Multi-repo dashboard.</p>
+      <p class="exit"><b>Exit (M2):</b> Family Guardian has no factory code left except config, callers and app knowledge, and builds 3 items on <code>@v1</code>.</p>
+    </article>
+    <article class="phase">
+      <header><h3>Phase 3 · Triage and two learning loops</h3><span class="days">5 days · weeks 5–6</span></header>
+      <p>Triage rules with tests built from the 31 existing learnings, the classification fallback, sanitised cross-repo filing, labels and dashboard tiles.</p>
+      <p class="exit"><b>Exit:</b> rules place at least 28 of the 31 historical learnings correctly; a forced factory failure in the fixture app opens a clean issue in the factory repo.</p>
+    </article>
+    <article class="phase">
+      <header><h3>Phase 4 · Runner interface and a second provider</h3><span class="days">10 days · weeks 6–8</span></header>
+      <p>Spike on current harnesses (1–2 days). Runner interface; Claude Code runner (no change in behaviour); Codex runner; guardrails moved to post-step diff checks; normalised metrics and price table; neutral prompts and <code>AGENTS.md</code>; provider allow-list enforcement.</p>
+      <p class="exit"><b>Exit (M3):</b> one Family Guardian or fixture item built end to end with an OpenAI developer and a Claude reviewer, all gates green, cost shown correctly.</p>
+    </article>
+    <article class="phase">
+      <header><h3>Phase 5 · Open-weight models, benchmark, profiles</h3><span class="days">8 days · weeks 8–9</span></header>
+      <p>Open-weight runner (option A or C, chosen in the spike); replay benchmark of 15–20 past items over 3–4 configurations; profiles <i>balanced</i>, <i>economy</i>, <i>cross-check</i> set from the results; optional gateway for budgets and audit.</p>
+      <p class="exit"><b>Exit (M4):</b> a benchmark report with $ per item and pass rates per configuration; profiles set from it.</p>
+    </article>
+    <article class="phase">
+      <header><h3>Phase 6 · Pilots</h3><span class="days">13 days · weeks 9–12</span></header>
+      <p>Greenfield pilot: a second small app on a different stack pack mix (5 days, including a new pack if needed). Brownfield pilot: onboarding workflow, specs on first touch and code maps, run on one existing internal codebase (8 days). Onboarding guide for new projects.</p>
+      <p class="exit"><b>Exit (M5):</b> two apps besides Family Guardian on <code>@v1.x</code>, each with at least 5 merged factory items, triage working across all three.</p>
+    </article>
+  </div>
+</section>
+
+<section class="col">
+  <h2>9. Estimate and cost</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Phase</th><th class="num">Low</th><th class="num">Expected</th><th class="num">High</th><th class="num">AI spend</th></tr></thead>
+    <tbody>
+      <tr><td>0 Decide</td><td class="num">2</td><td class="num">3</td><td class="num">4</td><td class="num">–</td></tr>
+      <tr><td>1 Parameterise in place</td><td class="num">6</td><td class="num">8</td><td class="num">10</td><td class="num">$30</td></tr>
+      <tr><td>2 Extract the product</td><td class="num">8</td><td class="num">10</td><td class="num">13</td><td class="num">$80</td></tr>
+      <tr><td>3 Triage</td><td class="num">4</td><td class="num">5</td><td class="num">6</td><td class="num">$20</td></tr>
+      <tr><td>4 Runner interface, second provider</td><td class="num">8</td><td class="num">10</td><td class="num">13</td><td class="num">$80</td></tr>
+      <tr><td>5 Open-weight, benchmark, profiles</td><td class="num">6</td><td class="num">8</td><td class="num">10</td><td class="num">$200–350</td></tr>
+      <tr><td>6 Pilots</td><td class="num">11</td><td class="num">13</td><td class="num">14</td><td class="num">$200–350</td></tr>
+    </tbody>
+    <tfoot><tr><td>Total (person-days, USD)</td><td class="num">45</td><td class="num">57</td><td class="num">70</td><td class="num">$610–910</td></tr></tfoot>
+  </table></div>
+  <p class="small muted">AI spend is factory agent runs only: fixture-app runs, benchmark replays (about 18 items × 4 configurations × ~$2.50) and pilot items at today's $2.28 per item, with margin. Interactive Claude Code sessions are on the existing subscription and not counted. If the client repos are private, GitHub Actions minutes are billed: count roughly 40–60 runner minutes per built item (agent steps plus gates plus CI) and check GitHub's current per-minute price.</p>
+  <p>For calibration: the whole current factory (12 ADRs, about 5,000 lines of workflows, scripts and dashboard) was built alongside the app in about nine days. Extraction is slower work than greenfield because every step needs a real CI run to prove nothing broke, so I did not apply that pace. If it holds, the low column is realistic.</p>
+
+  <div class="calc" id="calc">
+    <h3>Try your own numbers</h3>
+    <div class="calc-inputs">
+      <label for="rate">Day rate (your currency)<input id="rate" type="number" min="0" step="50" value="1200"></label>
+      <label for="days">Person-days<input id="days" type="number" min="0" step="1" value="57"></label>
+      <label for="items">Built items per app per month<input id="items" type="number" min="0" step="5" value="40"></label>
+      <label for="per">Agent $ per item<input id="per" type="number" min="0" step="0.1" value="2.3"></label>
+      <label for="apps">Apps on the factory<input id="apps" type="number" min="1" step="1" value="3"></label>
+      <label for="brown">Brownfield multiplier<input id="brown" type="number" min="1" step="0.1" value="1.5"></label>
+    </div>
+    <div class="calc-out">
+      <div><b id="o-build">–</b><span>engineering cost of the separation</span></div>
+      <div><b id="o-run">–</b><span>agent spend per month, all apps (USD)</span></div>
+      <div><b id="o-item">–</b><span>agent spend per item with the multiplier (USD)</span></div>
+    </div>
+    <p class="small muted">The day rate is an example; put in your own. Runtime spend is today's Claude mix. Open-weight profiles may lower the per-item number, but only the phase 5 benchmark can say by how much, because cheaper tokens with more rework can cost more.</p>
+  </div>
+
+  <h3>Running cost today, for reference</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Agent</th><th class="num">Runs</th><th class="num">Spend</th><th class="num">Avg</th></tr></thead>
+    <tbody>
+      <tr><td>test-writer</td><td class="num">42</td><td class="num">$19.85</td><td class="num">$0.47</td></tr>
+      <tr><td>spec-writer</td><td class="num">41</td><td class="num">$17.79</td><td class="num">$0.43</td></tr>
+      <tr><td>developer</td><td class="num">40</td><td class="num">$16.36</td><td class="num">$0.41</td></tr>
+      <tr><td>spec-reviewer + reviewer + quality-reviewer</td><td class="num">150</td><td class="num">$15.76</td><td class="num">$0.11</td></tr>
+      <tr><td><code>@claude</code> fixer</td><td class="num">38</td><td class="num">$7.06</td><td class="num">$0.19</td></tr>
+      <tr><td>architect</td><td class="num">11</td><td class="num">$4.58</td><td class="num">$0.42</td></tr>
+      <tr><td>debugger, verifier, steward, arbiter</td><td class="num">22</td><td class="num">$2.97</td><td class="num">$0.14</td></tr>
+    </tbody>
+    <tfoot><tr><td>Total, 17–25 Nov</td><td class="num">344</td><td class="num">$84.39</td><td class="num">$2.28 / built item</td></tr></tfoot>
+  </table></div>
+  <p class="small muted">From the <code>factory-metrics</code> comments on issues and PRs. Spend per day fell from $37 on day one to under $1 per day after 23 Nov, as the backlog emptied and ADRs 0014, 0019 and the 22 Nov cost review took effect.</p>
+</section>
+
+<section class="col">
+  <h2>10. Risks</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Risk</th><th>Level</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>Family Guardian stops building during the move</td><td><span class="lvl h">high</span></td><td>Phase 1 is in place, with M1 and M2 requiring 3 real items each; pin <code>@v1</code>; keep the old workflows on a branch until M2</td></tr>
+      <tr><td>Client code sent to a provider the client did not approve</td><td><span class="lvl h">high</span></td><td>Data policy ADR, <code>providers_allowed</code> enforced by the runner, sanitised cross-repo issues</td></tr>
+      <tr><td>Other models are weaker in Claude-tuned prompts and harness</td><td><span class="lvl m">medium</span></td><td>Benchmark before adoption; per-runner prompt variants; deterministic gates unchanged</td></tr>
+      <tr><td>Guardrails weaker outside Claude Code's permission system</td><td><span class="lvl m">medium</span></td><td>Post-step diff checks against protected paths, independent of the harness</td></tr>
+      <tr><td>Factory releases break several apps at once</td><td><span class="lvl m">medium</span></td><td>Fixture app run on every factory PR, semver tags, apps upgrade on their own schedule</td></tr>
+      <tr><td>Harness and model landscape shifts during the work</td><td><span class="lvl l">low</span></td><td>Keep the runner interface thin; re-run the benchmark per quarter</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="col">
+  <h2>11. Decisions needed from you</h2>
+  <ol>
+    <li>Repository home and visibility of the factory product (public like Family Guardian, or private in a company org) and its licence.</li>
+    <li>Which providers are allowed by default, and whether open-weight models may only run on self-hosted or Western-hosted infrastructure.</li>
+    <li>Whether the gateway (phase 5) is in scope now or waits for the second client project.</li>
+    <li>Which existing codebase is the brownfield pilot.</li>
+    <li>Whether the release cadence is "apps pin minor versions and upgrade on purpose" (recommended) or "apps follow <code>@v1</code> automatically".</li>
+  </ol>
+</section>
+
+</div>
+
+<script>
+(function () {
+  var phases = [
+    { n: "0 Decide", d: "3 d", s: 0, l: 3, c: "--bar1" },
+    { n: "1 Parameterise in place", d: "8 d", s: 3, l: 8, c: "--bar1", m: "M1" },
+    { n: "2 Extract the product", d: "10 d", s: 11, l: 10, c: "--bar2", m: "M2" },
+    { n: "3 Triage", d: "5 d", s: 21, l: 5, c: "--bar2" },
+    { n: "4 Runner + 2nd provider", d: "10 d", s: 26, l: 10, c: "--bar3", m: "M3" },
+    { n: "5 Open-weight + benchmark", d: "8 d", s: 36, l: 8, c: "--bar3", m: "M4" },
+    { n: "6 Pilots", d: "13 d", s: 44, l: 13, c: "--bar4", m: "M5" }
+  ];
+  var total = 60, g = document.getElementById("gantt");
+  var scale = '<div class="g-scale"><span></span><div class="g-weeks">';
+  for (var w = 1; w <= 12; w++) scale += "<span>W" + w + "</span>";
+  g.insertAdjacentHTML("beforeend", scale + "</div></div>");
+  phases.forEach(function (p) {
+    var left = (p.s / total) * 100, width = (p.l / total) * 100;
+    var bar = '<div class="g-bar" style="left:' + left + '%;width:' + width + '%;background:var(' + p.c + ')">' + (p.m ? p.m : "") + "</div>";
+    g.insertAdjacentHTML("beforeend", '<div class="g-row"><div class="g-label">' + p.n + "<small>" + p.d + '</small></div><div class="g-track">' + bar + "</div></div>");
+  });
+
+  var ids = ["rate", "days", "items", "per", "apps", "brown"];
+  function v(id) { var x = parseFloat(document.getElementById(id).value); return isNaN(x) ? 0 : x; }
+  function fmt(x, dec) { return x.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec }); }
+  function calc() {
+    var perItem = v("per") * v("brown");
+    document.getElementById("o-build").textContent = fmt(v("rate") * v("days"), 0);
+    document.getElementById("o-run").textContent = "$" + fmt(perItem * v("items") * v("apps"), 0);
+    document.getElementById("o-item").textContent = "$" + fmt(perItem, 2);
+  }
+  ids.forEach(function (id) { document.getElementById(id).addEventListener("input", calc); });
+  calc();
+})();
+</script>

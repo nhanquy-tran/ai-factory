@@ -1,0 +1,300 @@
+<title>Family Guardian Test Health</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; a then-vs-now table up top, then sections per question, each in cards. */
+:root {
+  --ground: #e7ebf3; --shell: #f5f7fb; --card: #ffffff; --line: #e8ecf3;
+  --ink: #131722; --muted: #737b8c;
+  --accent: #2563eb; --accent-ink: #1d4ed8; --accent-soft: #dfe8fd;
+  --green: #1f9d6b; --green-soft: #dcf3e8; --amber: #c98a12; --amber-soft: #fbf0d6; --red: #dc3d55; --red-soft: #fde4e8;
+  --indigo: #5b5bd6; --then: #b7bfd0;
+  --track: #edf0f6;
+  --shadow: 0 1px 2px rgba(19,23,34,.04), 0 8px 24px rgba(19,23,34,.05);
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --ground: #0e121a; --shell: #161b26; --card: #1a2030; --line: #283044;
+  --ink: #e7ebf3; --muted: #97a0b3;
+  --accent: #6b9bff; --accent-ink: #8db2ff; --accent-soft: #1d2b4d;
+  --green: #45c48f; --green-soft: #143528; --amber: #e6aa3a; --amber-soft: #3a2d12; --red: #ff6f86; --red-soft: #431d26;
+  --indigo: #9a9af0; --then: #4a5368; --track: #232a3b; --shadow: none; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --ground: #0e121a; --shell: #161b26; --card: #1a2030; --line: #283044;
+  --ink: #e7ebf3; --muted: #97a0b3;
+  --accent: #6b9bff; --accent-ink: #8db2ff; --accent-soft: #1d2b4d;
+  --green: #45c48f; --green-soft: #143528; --amber: #e6aa3a; --amber-soft: #3a2d12; --red: #ff6f86; --red-soft: #431d26;
+  --indigo: #9a9af0; --then: #4a5368; --track: #232a3b; --shadow: none; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--ground); color: var(--ink); font: 15px/1.6 var(--font); }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 40px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; margin: 0; line-height: 1.25; }
+h1 { font-size: 30px; font-weight: 700; }
+h2 { font-size: 21px; font-weight: 600; }
+h3 { font-size: 15px; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+.lede { color: var(--muted); max-width: 72ch; }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-ink); }
+header { display: grid; gap: 10px; }
+section { display: grid; gap: 14px; }
+.card { background: var(--card); border-radius: 20px; box-shadow: var(--shadow); padding: 22px; display: grid; gap: 14px; min-width: 0; border: 1px solid var(--line); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 2px; align-content: start; }
+.tile .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.tile .was { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tile .k { font-size: 13px; color: var(--muted); }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; white-space: nowrap; }
+td.then { color: var(--muted); }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--shell); padding: 1px 5px; border-radius: 6px; overflow-wrap: anywhere; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.good { background: var(--green-soft); color: var(--green); }
+.warn { background: var(--amber-soft); color: var(--amber); }
+.bad { background: var(--red-soft); color: var(--red); }
+.info { background: var(--accent-soft); color: var(--accent-ink); }
+.up { color: var(--green); font-weight: 600; }
+.down { color: var(--red); font-weight: 600; }
+.bars { display: grid; gap: 12px; }
+.bar { display: grid; grid-template-columns: minmax(120px, 190px) 1fr 150px; gap: 12px; align-items: center; font-size: 14px; }
+.bar .lbl small { display: block; color: var(--muted); font-size: 12px; }
+.pair { display: grid; gap: 4px; }
+.track { position: relative; height: 10px; background: var(--track); border-radius: 999px; overflow: hidden; }
+.fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; }
+.bar .val { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+.bar .val span { color: var(--muted); }
+.ticks { display: grid; grid-template-columns: minmax(120px, 190px) 1fr 150px; gap: 12px; font-size: 11px; color: var(--muted); }
+.ticks div:nth-child(2) { display: flex; justify-content: space-between; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+li { max-width: 80ch; }
+.note { font-size: 13px; color: var(--muted); }
+.verdict { background: var(--accent-soft); border-radius: 14px; padding: 16px 18px; display: grid; gap: 8px; }
+.cols { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; align-items: end; height: 110px; padding-top: 6px; }
+.cols div { background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; }
+.cols div.sql { background: var(--indigo); }
+.axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.rec { display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: start; }
+.rec .pill { margin-top: 2px; }
+.rec p { font-size: 14px; }
+@media (max-width: 560px) {
+  .bar, .ticks { grid-template-columns: 1fr 120px; }
+  .bar .lbl { grid-column: 1 / -1; }
+  .ticks div:first-child { display: none; }
+  .ticks div:nth-child(2) { grid-column: 1; }
+  h1 { font-size: 25px; }
+}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">Factory test health · main @ 3a5ac48 · 29 Nov 2026 · compared with 19 Nov (e0b4d25)</div>
+  <h1>Family Guardian test health</h1>
+  <p class="lede">Measured the same way as the first report: one full Vitest run with V8 coverage on a clean checkout of <code>main</code>, the last 100 runs of each workflow, and a replay of change-based test selection over the 16 most recent commits that touched code. In between, 32 commits landed: the four test improvements, Firefox support, site-access and offline alerts, the 12-hour overview, the new dashboard navigation, and the factory's move to its own repository.</p>
+</header>
+
+<div class="tiles">
+  <div class="tile"><span class="k">Vitest tests</span><span class="v">1,051</span><span class="was">was 813 · <span class="up">+29%</span></span></div>
+  <div class="tile"><span class="k">Line coverage</span><span class="v">91.6%</span><span class="was">was 79.3% · <span class="up">+12.3 pts</span></span></div>
+  <div class="tile"><span class="k">Branch coverage</span><span class="v">85.5%</span><span class="was">was 73.4% · <span class="up">+12.1 pts</span></span></div>
+  <div class="tile"><span class="k">E2E runs</span><span class="v">54</span><span class="was">was 46 · now also on PRs</span></div>
+  <div class="tile"><span class="k">PR CI, median</span><span class="v">65 s</span><span class="was">was 59 s · coverage added</span></div>
+</div>
+
+<section>
+  <h2>Tests by layer</h2>
+  <div class="card">
+    <div class="scroll"><table>
+      <thead><tr><th>Layer</th><th class="n">19 Nov</th><th class="n">29 Nov</th><th class="n">CPU time</th><th>Coverage now</th></tr></thead>
+      <tbody>
+        <tr><td><b>Unit</b> (shared 94, web 556, extension 194, API handlers 7)</td><td class="n then">596</td><td class="n">851</td><td class="n">14.2 s</td><td>Lines 93% · branches 86% on shared, web and extension code</td></tr>
+        <tr><td><b>Integration (DB)</b>: PGlite with every migration and RLS policy</td><td class="n then">116</td><td class="n">138</td><td class="n">9.1 s</td><td>All tables and RLS policies; anonymous writes and cross-family settings updates added</td></tr>
+        <tr><td><b>Acceptance</b>: hidden tests the factory keeps from the developer</td><td class="n then">6</td><td class="n">30</td><td class="n">1.2 s</td><td>5 changes built in full mode</td></tr>
+        <tr><td><b>End to end</b>: Playwright on local Supabase, desktop + mobile</td><td class="n then">46</td><td class="n">54</td><td class="n">1.4 min</td><td>15 of 17 page routes; 4 of 19 server actions, up from 0</td></tr>
+        <tr><td>E2E data generator</td><td class="n then">32</td><td class="n">32</td><td class="n">7.3 s</td><td>n/a (mostly the PGlite revert test)</td></tr>
+        <tr><td>Factory tooling</td><td class="n then">63</td><td class="n">0</td><td class="n">–</td><td>Moved with the factory to <code>nhanquy-tran/ai-factory</code></td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Excluding the 63 factory tests that moved out, product tests grew from 750 to 1,051 (+40%). The run has no flaky or failing tests: 1,050 pass and 1 is skipped. A full local run with coverage takes 28.5 s wall time.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Code coverage by area</h2>
+  <div class="card">
+    <div class="legend"><span><i style="background:var(--then)"></i>19 Nov</span><span><i style="background:var(--green)"></i>29 Nov (lines)</span><span>Each row: lines on top, branches below</span></div>
+    <div class="bars">
+      <div class="bar"><div class="lbl">Pages + server actions<small>36 files</small></div><div class="pair"><div class="track"><div class="fill" style="width:86.9%;background:var(--green)"></div><div class="fill" style="width:26.7%;background:var(--then)"></div></div><div class="track"><div class="fill" style="width:87.6%;background:var(--green);opacity:.7"></div><div class="fill" style="width:10.9%;background:var(--then)"></div></div></div><div class="val">86.9 · 87.6 <span>(26.7 · 10.9)</span></div></div>
+      <div class="bar"><div class="lbl">Extension<small>18 files</small></div><div class="pair"><div class="track"><div class="fill" style="width:89.2%;background:var(--green)"></div><div class="fill" style="width:83.1%;background:var(--then)"></div></div><div class="track"><div class="fill" style="width:83.3%;background:var(--green);opacity:.7"></div><div class="fill" style="width:80.3%;background:var(--then)"></div></div></div><div class="val">89.2 · 83.3 <span>(83.1 · 80.3)</span></div></div>
+      <div class="bar"><div class="lbl">Web lib<small>47 files</small></div><div class="pair"><div class="track"><div class="fill" style="width:92.5%;background:var(--green)"></div><div class="fill" style="width:89.4%;background:var(--then)"></div></div><div class="track"><div class="fill" style="width:83.5%;background:var(--green);opacity:.7"></div><div class="fill" style="width:81.8%;background:var(--then)"></div></div></div><div class="val">92.5 · 83.5 <span>(89.4 · 81.8)</span></div></div>
+      <div class="bar"><div class="lbl">Web components<small>28 files</small></div><div class="pair"><div class="track"><div class="fill" style="width:98.3%;background:var(--green)"></div><div class="fill" style="width:95.5%;background:var(--then)"></div></div><div class="track"><div class="fill" style="width:96.1%;background:var(--green);opacity:.7"></div><div class="fill" style="width:91.2%;background:var(--then)"></div></div></div><div class="val">98.3 · 96.1 <span>(95.5 · 91.2)</span></div></div>
+      <div class="bar"><div class="lbl">Shared contracts<small>11 files</small></div><div class="pair"><div class="track"><div class="fill" style="width:99.4%;background:var(--green)"></div><div class="fill" style="width:99.4%;background:var(--then)"></div></div><div class="track"><div class="fill" style="width:90.7%;background:var(--green);opacity:.7"></div><div class="fill" style="width:89.8%;background:var(--then)"></div></div></div><div class="val">99.4 · 90.7 <span>(99.4 · 89.8)</span></div></div>
+      <div class="bar"><div class="lbl">API route files<small>5 files, 3 untested</small></div><div class="pair"><div class="track"><div class="fill" style="width:60.5%;background:var(--amber)"></div><div class="fill" style="width:60.5%;background:var(--then)"></div></div><div class="track"><div class="fill" style="width:58.3%;background:var(--amber);opacity:.7"></div><div class="fill" style="width:58.3%;background:var(--then)"></div></div></div><div class="val">60.5 · 58.3 <span>(unchanged)</span></div></div>
+      <div class="ticks"><div></div><div><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></div><div></div></div>
+    </div>
+    <p class="note">The coverage gate (ADR 0023) has raised its minimums from 79% / 73% (lines / branches) to 91% / 85% overall, and from 30 / 13 to 83 / 86 for pages and actions. In the last 100 CI runs it blocked 3 PRs that lowered coverage, and each of those PRs added tests before it merged.</p>
+    <div class="grid2">
+      <div><h3>Gaps that are fine</h3><p class="note">The three untested API routes are 2–3-line wrappers around unit-tested handlers. The layouts and the <code>auth/*</code> routes are 2–5 lines each.</p></div>
+      <div><h3>Gaps that remain</h3><p class="note">Extension <code>background.ts</code> is at 39% and <code>options/main.ts</code> at 0% (browser wiring). <code>digest/supabase-store.ts</code> is at 28%, and it builds the e-mail queries. <code>offline-banner.tsx</code> is at 57%.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Functional coverage</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Spec scenarios → tests</h3>
+      <div class="scroll"><table>
+        <thead><tr><th></th><th class="n">19 Nov</th><th class="n">29 Nov</th></tr></thead>
+        <tbody>
+          <tr><td>Capabilities</td><td class="n then">29</td><td class="n">32</td></tr>
+          <tr><td>Scenarios</td><td class="n then">682</td><td class="n">810</td></tr>
+          <tr><td>Named in a Vitest test</td><td class="n then">674 (98.8%)</td><td class="n">798 (98.5%)</td></tr>
+          <tr><td>Named in an e2e test</td><td class="n then">0</td><td class="n">11</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">12 scenarios have no test with that exact name. Five are new web-ui scenarios from the local-time change, one is a manual phone-layout check, and six were already in the first report's list.</p>
+    </div>
+    <div class="card">
+      <h3>What end to end covers</h3>
+      <ul>
+        <li><span class="pill good">Covered</span> Every dashboard screen with seeded data, desktop and mobile.</li>
+        <li><span class="pill good">New</span> Parent write flows: add a child, pair a device through the real API, block a site, set a games limit, each checked in <code>/api/device/rules</code>.</li>
+        <li><span class="pill good">New</span> Runs on every PR that touches the web app, shared code, Supabase or e2e. It caught a real regression on the 12-hour overview branch before merge.</li>
+        <li><span class="pill warn">Partial</span> 4 of 19 server actions. Rename and delete child, homework, categories, settings and device removal aren't exercised in a browser.</li>
+        <li><span class="pill bad">Not covered</span> The extension in a real browser, Chrome or Firefox.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Execution time and stability</h2>
+  <div class="card">
+    <div class="scroll"><table>
+      <thead><tr><th>Workflow (last 100 runs)</th><th class="n">Median</th><th class="n">p90</th><th class="n">Green</th><th>What changed / where the time goes</th></tr></thead>
+      <tbody>
+        <tr><td>CI (required: check, ci-build)</td><td class="n">65 s <span class="note">(59)</span></td><td class="n">79 s <span class="note">(73)</span></td><td class="n">85 / 100</td><td>Check step 46 s: typecheck, lint, tests now with coverage. 6 failures, none flaky: 3 coverage-gate blocks, 1 TypeScript 7 bump, 2 Vitest 5 bumps before the Dependabot group existed. 8 cancelled by newer pushes.</td></tr>
+        <tr><td>E2E (PR + nightly)</td><td class="n">3m 29s <span class="note">(8m)</span></td><td class="n">6m 24s</td><td class="n">24 / 29</td><td>Sample run 203 s: Supabase start 48 s, Chromium install 39 s, tests 84 s. 3 failures: 2 real regressions, 1 the old Ubuntu 26.04 runner problem.</td></tr>
+        <tr><td>Factory 3: build</td><td class="n">4m 06s <span class="note">(5m 40s)</span></td><td class="n">9m 47s</td><td class="n">60 / 67</td><td>Gate (check + build) is 8–60 s, or 3–18% of a build; the test-writer and developer agents take 70–80%.</td></tr>
+        <tr><td>Factory 4: AI review</td><td class="n">52 s</td><td class="n">81 s</td><td class="n">43 / 100</td><td>56 skipped by design (light mode).</td></tr>
+        <tr><td>CodeQL</td><td class="n">72 s</td><td class="n">81 s</td><td class="n">100 / 100</td><td>Unchanged.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section>
+  <h2>Code statistics against benchmarks</h2>
+  <div class="card">
+    <div class="scroll"><table>
+      <thead><tr><th>Measure</th><th class="n">19 Nov</th><th class="n">29 Nov</th><th>Benchmark</th><th>Reading</th></tr></thead>
+      <tbody>
+        <tr><td>Line coverage</td><td class="n then">79.3%</td><td class="n">91.6%</td><td>Google: 60 acceptable, 75 commendable, 90 exemplary</td><td><span class="pill good">Exemplary</span></td></tr>
+        <tr><td>Branch coverage</td><td class="n then">73.4%</td><td class="n">85.5%</td><td>Usually 5–10 pts below lines</td><td><span class="pill good">Normal gap</span></td></tr>
+        <tr><td>Production code (non-blank lines)</td><td class="n then">6,436</td><td class="n">7,781</td><td>—</td><td class="note">TS 6,991 + SQL 790 (+21%)</td></tr>
+        <tr><td>Test code : production code</td><td class="n then">1.67 : 1</td><td class="n">1.95 : 1</td><td>1:1 to 2:1 for well-tested code</td><td><span class="pill good">Top of range</span></td></tr>
+        <tr><td>Cyclomatic complexity (web)</td><td class="n then">avg 3.9 · max 17</td><td class="n">avg 4.2 · max 20</td><td>McCabe / NIST: ≤ 10 per function</td><td><span class="pill warn">Drifting</span> 15 functions over 10 (was 8); 94% within</td></tr>
+        <tr><td>Functions over 60 lines</td><td class="n then">7</td><td class="n">9</td><td>Most guides flag 50–60</td><td><span class="pill warn">Mostly pages</span> max 103</td></tr>
+        <tr><td>PR feedback (required checks)</td><td class="n then">59 s</td><td class="n">65 s</td><td>Under 10 min target; elite under 5</td><td><span class="pill good">Very fast</span></td></tr>
+        <tr><td>Flaky tests seen in 100 CI runs</td><td class="n then">0</td><td class="n">0</td><td>Google reports ~1.5% of runs flaky</td><td><span class="pill good">Stable</span></td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Most complex functions now: <code>lib/device/heartbeat.ts:63</code> (20), <code>lib/device/supabase-store.ts:8</code> (20), <code>lib/daily-limits.ts:26</code> (16; my not-found fix added two branches), <code>lib/device/rules-endpoint.ts:24</code> (16), <code>lib/recent-activity.ts:87</code> (16, new).</p>
+  </div>
+</section>
+
+<section>
+  <h2>Assessment</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Effectiveness: much better</h3>
+      <ul>
+        <li>The biggest gap from the first report is closed. Pages and server actions went from 11% to 88% branch coverage. Every table an action writes has a cross-family RLS test.</li>
+        <li>The tests now catch real problems, not just pass:
+          <ul>
+            <li>The coverage gate blocked 3 PRs that lowered coverage.</li>
+            <li>PR e2e caught a regression.</li>
+            <li>The action tests found the false "saved" bug (#169, fixed).</li>
+          </ul>
+        </li>
+        <li>Still weak: the extension's browser wiring and the digest queries, and no e2e runs the extension itself.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Efficiency: still cheap, one slow check</h3>
+      <ul>
+        <li>1,051 tests in about 30 s. The required checks take 65 s.</li>
+        <li>PR e2e is now the slowest check at about 3.5 min, and 87 s of that is setup (Supabase images, Chromium install).</li>
+        <li>In the factory, tests are 3–18% of a build. Faster tests would barely change factory lead time.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Status of the 19 Nov improvements</h3>
+    <div class="rec">
+      <span class="pill good">Done</span><p>Server-action and proxy tests (#161): pages and actions 31% / 14% → 87% / 88%, proxy 100%.</p>
+      <span class="pill good">Done</span><p>E2E write flows (#163), named after spec scenarios, plus e2e on PRs.</p>
+      <span class="pill good">Done</span><p>Coverage ratchet (#160, ADR 0023): minimums now 91 / 85.</p>
+      <span class="pill good">Done</span><p>Fixture speed-up (#159).</p>
+      <span class="pill warn">Open</span><p>Cache Playwright and Supabase images in e2e; mutation testing.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Next improvements, by value for effort</h3>
+    <div class="rec">
+      <span class="pill warn">Medium</span><p><b>Make PR e2e faster, then required.</b> Cache the Chromium install and Supabase images (about −1 min). It has had no flaky failure in 29 runs, so it can become a required check for web and Supabase changes.</p>
+      <span class="pill warn">Medium</span><p><b>Stop complexity drift.</b> Add ESLint <code>complexity: ["error", 15]</code>, and split the five functions over 15 (heartbeat, device store, rules endpoint, daily limits, recent activity). It is cheap now and harder later.</p>
+      <span class="pill warn">Medium</span><p><b>Test <code>digest/supabase-store.ts</code> against PGlite.</b> It builds the e-mail recipient and usage queries, at 28% coverage. A wrong query there sends wrong mail.</p>
+      <span class="pill info">Low</span><p><b>Cover the remaining 15 server actions in e2e</b> by adding rename/delete child, homework, categories, settings and device removal to the write-flow spec.</p>
+      <span class="pill info">Low</span><p><b>Extension smoke test in a real browser:</b> load the built extension in Playwright's Chromium, pair against local Supabase and check a block page. This is the one layer nothing tests.</p>
+      <span class="pill info">Low</span><p><b>Run mutation testing</b> (Stryker) monthly on <code>packages/shared</code> and <code>lib/device</code>.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Should the factory keep a function → code → test map?</h2>
+  <div class="card">
+    <p>Same replay as before on the 16 most recent commits that touched code: <code>vitest related</code> on the changed files, plus changed test files, plus all DB tests when a migration changed.</p>
+    <div>
+      <div class="cols" role="img" aria-label="Share of the 1,051 tests selected per commit, newest first: 2, 1, 0, 5, 3, 0, 1, 2, 13, 29, 2, 31, 6, 14, 3, 31 percent">
+        <div style="height:3%"></div><div style="height:1%"></div><div style="height:1%"></div><div style="height:5%"></div><div style="height:3%"></div><div style="height:1%"></div><div style="height:1%"></div><div style="height:2%"></div><div class="sql" style="height:13%"></div><div class="sql" style="height:29%"></div><div style="height:2%"></div><div class="sql" style="height:31%"></div><div style="height:6%"></div><div style="height:14%"></div><div style="height:3%"></div><div class="sql" style="height:31%"></div>
+      </div>
+      <div class="axis"><span>newest commit</span><span>share of 1,051 tests selected (scale 0–100%)</span><span>oldest</span></div>
+      <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Code-only change</span><span><i style="background:var(--indigo)"></i>Includes a migration</span></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><span class="k">Median selection</span><span class="v">3%</span><span class="was">was 15%</span></div>
+      <div class="tile"><span class="k">Mean selection</span><span class="v">9%</span><span class="was">was 24%</span></div>
+      <div class="tile"><span class="k">Saved per full run</span><span class="v">~20–25 s</span><span class="was">of a 65 s CI run</span></div>
+      <div class="tile"><span class="k">Saved per factory build</span><span class="v">&lt; 5%</span><span class="was">unchanged</span></div>
+    </div>
+    <div class="verdict">
+      <h3>Verdict: unchanged. Don't hand-maintain a map, and don't select tests in CI yet.</h3>
+      <p>The suite grew 29% and recent changes were more local, so selection would now run only about 3% of tests. But the full Vitest run is still about 30 s, and typecheck and lint dominate the required check, so the saving is about 20 s per PR.</p>
+      <p>The automatic map still covers what a hand-kept one would. Test titles link to scenarios for 98.5% of them, and the import graph links code to tests. Selection would also skip the coverage gate's numbers, which need the full run.</p>
+      <p>The slow check is now e2e, and it already does coarse selection with a path filter. That is the right level for it.</p>
+      <p class="note">Revisit when the full Vitest run passes about 2 minutes, or when e2e becomes required for every PR. Then select e2e stages by changed route, and keep the full set nightly.</p>
+    </div>
+  </div>
+</section>
+
+<p class="note">Method:
+<ul class="note">
+  <li>Vitest 5 JSON reporter and V8 coverage on a clean worktree of main (3a5ac48).</li>
+  <li>Workflow numbers from <code>gh run list</code> (last 100 runs each), with failure causes read from the failed logs.</li>
+  <li>Complexity from ESLint's <code>complexity</code> rule on <code>apps/web/src</code>.</li>
+  <li>Scenario matching uses exact, case-insensitive titles.</li>
+  <li>"19 Nov" figures are from the first version of this report.</li>
+</ul></p>
+</div>

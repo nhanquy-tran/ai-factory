@@ -1,0 +1,443 @@
+<title>PulsePath Test Analysis</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column of numbered-free sections; verdict strip up top, then evidence per question. Teal is the
+   factory dashboard colour PulsePath already uses; Barlow Condensed echoes the app's new big-number type. */
+:root {
+  --bg: #eef2f1; --card: #ffffff; --shell: #f4f7f6; --line: #e1e8e6;
+  --ink: #111a18; --muted: #66736f;
+  --accent: #0f7b6c; --accent-ink: #0b5f54; --accent-soft: #d5efe9;
+  --good: #1f8f5f; --good-soft: #daf2e5; --warn: #b7791f; --warn-soft: #fbefd5; --bad: #c8414f; --bad-soft: #fbe1e4;
+  --bar2: #7fb8ae; --track: #e8eeec;
+  --shadow: 0 1px 2px rgba(17,26,24,.04), 0 8px 24px rgba(17,26,24,.05);
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --display: "Barlow Condensed", "Inter", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0c1312; --card: #141e1c; --shell: #192523; --line: #26332f;
+  --ink: #e5eeeb; --muted: #94a39e;
+  --accent: #3cc4ad; --accent-ink: #6fd8c6; --accent-soft: #143a34;
+  --good: #4fc58e; --good-soft: #14352a; --warn: #e3a84a; --warn-soft: #3a2d14; --bad: #ff7d8a; --bad-soft: #43202a;
+  --bar2: #2f6f65; --track: #1f2b29; --shadow: none; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0c1312; --card: #141e1c; --shell: #192523; --line: #26332f;
+  --ink: #e5eeeb; --muted: #94a39e;
+  --accent: #3cc4ad; --accent-ink: #6fd8c6; --accent-soft: #143a34;
+  --good: #4fc58e; --good-soft: #14352a; --warn: #e3a84a; --warn-soft: #3a2d14; --bad: #ff7d8a; --bad-soft: #43202a;
+  --bar2: #2f6f65; --track: #1f2b29; --shadow: none; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--font); }
+.wrap { max-width: 1060px; margin: 0 auto; padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 30px; }
+h1, h2, h3 { margin: 0; line-height: 1.2; text-wrap: balance; }
+h1 { font-family: var(--display); font-size: 46px; font-weight: 700; letter-spacing: .01em; text-transform: uppercase; }
+h2 { font-family: var(--display); font-size: 28px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+h3 { font-size: 15px; font-weight: 600; }
+p { margin: 0; max-width: 74ch; }
+.lede { color: var(--muted); }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-ink); }
+header, section { display: grid; gap: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 22px; display: grid; gap: 14px; min-width: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 2px; align-content: start; }
+.tile .v { font-family: var(--display); font-size: 34px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.tile .k { font-size: 12.5px; color: var(--muted); }
+.tile .s { font-size: 12px; color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; white-space: nowrap; }
+code { font-family: var(--mono); font-size: 12px; background: var(--shell); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+.pill { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.good { background: var(--good-soft); color: var(--good); }
+.warn { background: var(--warn-soft); color: var(--warn); }
+.bad { background: var(--bad-soft); color: var(--bad); }
+.info { background: var(--accent-soft); color: var(--accent-ink); }
+.note { font-size: 13px; color: var(--muted); }
+ul { margin: 0; padding-left: 20px; display: grid; gap: 7px; }
+li { max-width: 82ch; }
+.bars { display: grid; gap: 9px; }
+.bar { display: grid; grid-template-columns: minmax(130px, 210px) 1fr 90px; gap: 12px; align-items: center; font-size: 13.5px; }
+.bar .lbl { min-width: 0; overflow-wrap: anywhere; }
+.track { height: 12px; background: var(--track); border-radius: 999px; overflow: hidden; display: flex; }
+.seg { height: 100%; }
+.bar .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.verdict { border-radius: 14px; padding: 16px; display: grid; gap: 6px; border: 1px solid var(--line); background: var(--card); }
+.verdict .grade { font-family: var(--display); font-size: 26px; font-weight: 700; text-transform: uppercase; }
+.verdict.g .grade { color: var(--good); } .verdict.w .grade { color: var(--warn); } .verdict.b .grade { color: var(--bad); }
+.finding { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.finding:last-child { border-bottom: 0; }
+.finding .pill { margin-top: 2px; }
+.finding p { font-size: 14px; }
+.finding .ev { grid-column: 2; font-size: 12.5px; color: var(--muted); }
+.rec { display: grid; grid-template-columns: 34px 1fr; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rec:last-child { border-bottom: 0; }
+.rec .rank { font-family: var(--display); font-size: 24px; font-weight: 700; color: var(--accent); line-height: 1; }
+.rec p { font-size: 14px; }
+.rec .why { grid-column: 2; font-size: 12.5px; color: var(--muted); }
+.finding > :not(.pill), .rec > :not(.rank) { grid-column: 2; min-width: 0; }
+.finding ul, .rec ul { font-size: 14px; }
+@media (max-width: 560px) {
+  .bar { grid-template-columns: 1fr 80px; }
+  .bar .lbl { grid-column: 1 / -1; }
+  h1 { font-size: 36px; }
+}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">Independent analysis · main @ a31aee4 · 2 Dec 2026</div>
+  <h1>PulsePath test analysis</h1>
+  <p class="lede">How PulsePath's tests are prepared, run and judged, layer by layer, from the source code, the AI factory's logs (256 agent records, 35 gate evidence blocks, 91 review and architect verdicts) and all 359 CI runs since the project started on 30 Nov. Plus a static analysis of size, structure and complexity. Nothing in the PulsePath repository or its build worktrees was changed; the analysis used a read-only snapshot.</p>
+</header>
+
+<div class="tiles">
+  <div class="tile"><span class="k">Test methods</span><span class="v">1,327</span><span class="s">203 test classes, 13 modules</span></div>
+  <div class="tile"><span class="k">Requirements traced</span><span class="v">232 / 232</span><span class="s">780 scenarios in 24 specs</span></div>
+  <div class="tile"><span class="k">Production code</span><span class="v">14.9k</span><span class="s">Kotlin code lines, 153 files</span></div>
+  <div class="tile"><span class="k">Test code</span><span class="v">23.3k</span><span class="s">1.57 lines per production line</span></div>
+  <div class="tile"><span class="k">CI verify (full suite)</span><span class="v">3.2 min</span><span class="s">median, all 1,327 tests</span></div>
+  <div class="tile"><span class="k">Real test failures in CI</span><span class="v">2 / 359</span><span class="s">runs; 0 compile, 0 lint</span></div>
+  <div class="tile"><span class="k">Line coverage</span><span class="v">88.7%</span><span class="s">branches 60.7%, measured locally</span></div>
+</div>
+
+<section>
+  <h2>Verdict</h2>
+  <div class="verdicts">
+    <div class="verdict g"><span class="eyebrow">Process</span><span class="grade">Strong</span><p class="note">Test-first is enforced, not hoped for: 28 of 29 gated PRs have a separate test commit that failed before the code and passed after. Every requirement has a named test.</p></div>
+    <div class="verdict g"><span class="eyebrow">Efficiency</span><span class="grade">Good</span><p class="note">1,327 tests in about 3 minutes in CI, almost no flakiness, and cheap tests: the test writer takes a median 7.5 min against 27 min for the developer.</p></div>
+    <div class="verdict w"><span class="eyebrow">Effectiveness</span><span class="grade">Good, with blind spots</span><p class="note">Assertions are precise, but every high or medium review finding was a case the tests missed. Journeys across screens, the widget's UI, the Samsung SDK and anything on a real phone are untested.</p></div>
+    <div class="verdict w"><span class="eyebrow">Test data</span><span class="grade">Clean but too tidy</span><p class="note">One seeded generator, deterministic and shared, but it never produces gaps, NaN values, DST, sleep before midnight or real data volumes.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>How the tests are made</h2>
+  <div class="card">
+    <p>Each user story flows through the factory in a fixed order. The test step is a separate agent with its own commit, so the developer cannot write tests to fit the code.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Step</th><th>Who</th><th>What it does for testing</th><th class="n">Runs</th><th class="n">Median</th></tr></thead>
+      <tbody>
+        <tr><td>Spec</td><td>Spec writer (Opus)</td><td>Writes requirements with IDs (<code>MOVE-03</code>) and scenarios. The IDs become test name prefixes.</td><td class="n">23</td><td class="n">12.4 min</td></tr>
+        <tr><td>Design review</td><td>Architect (Opus)</td><td>Reviews risky specs. 57 verdicts on 19 spec PRs, 37 of them "changes needed"; 7 spec PRs needed 4–6 rounds.</td><td class="n">60</td><td class="n">1.3 min</td></tr>
+        <tr><td>Tests</td><td>Test writer (Opus, then Sonnet)</td><td>Writes one or more tests per scenario, named <code>ID description</code>, committed as <code>test:</code>.</td><td class="n">35</td><td class="n">7.5 min</td></tr>
+        <tr><td>Code</td><td>Developer (Opus, then Sonnet)</td><td>Implements until the tests pass. Cannot change the test commit (the "not weakened" gate).</td><td class="n">55</td><td class="n">24.4 min</td></tr>
+        <tr><td>Gates</td><td><code>ai-factory gates</code></td><td>Red (tests fail on the old code), green (pass on the new), scenario coverage by title, check + build, scoped to the changed module when risk is normal.</td><td class="n">35 posts</td><td class="n">–</td></tr>
+        <tr><td>Review</td><td>Reviewer (Opus)</td><td>Reads the PR against the spec and review rules. Raised 1 high, 5 medium and 88 low findings.</td><td class="n">58</td><td class="n">1.1 min</td></tr>
+        <tr><td>CI</td><td>GitHub Actions</td><td>Full <code>./gradlew verify</code> (all JVM and debug unit tests, lint, <code>traceCheck</code>, <code>featureMapCheck</code>) and <code>assembleDebug</code>.</td><td class="n">359</td><td class="n">2.9 min</td></tr>
+        <tr><td>Phone check</td><td>Owner</td><td>Manual: notifications, widget, file pickers, restart, Samsung Health. Items are still owed (reminders, Body/gym saves, Sync now, import, delete all).</td><td class="n">–</td><td class="n">–</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Durations are medians from the factory-metrics records. Some local sessions ran overnight, which makes totals and p90s meaningless. Before the local gates arrived (PRs #4–#75), only 1 of 22 feature PRs had a separate test commit. From #79 on, 28 of 29 do; the exception, #176, is itself a test-only fix.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Test layers</h2>
+  <div class="card">
+    <div class="legend"><span><i style="background:var(--accent)"></i>Unit</span><span><i style="background:var(--bar2)"></i>Integration</span><span><i style="background:var(--warn)"></i>UI on Robolectric</span><span><i style="background:var(--bad)"></i>End-to-end style</span></div>
+    <div class="bars">
+      <div class="bar"><div class="lbl">All 1,327 tests</div><div class="track"><div class="seg" style="width:59.5%;background:var(--accent)"></div><div class="seg" style="width:12.1%;background:var(--bar2)"></div><div class="seg" style="width:28%;background:var(--warn)"></div><div class="seg" style="width:0.5%;background:var(--bad)"></div></div><div class="val">789 / 160 / 371 / 7</div></div>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Layer</th><th class="n">Tests</th><th>What it is here</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><b>Unit: pure JVM</b></td><td class="n">656</td><td>Engine maths (baselines, readiness, roadmap, projection), reducers, SDK mapping, planners, privacy scans</td><td><code>SevenDayAverageTest.kt:14</code> asserts the literal 73.5</td></tr>
+        <tr><td><b>Unit: ViewModel</b></td><td class="n">115</td><td>ViewModels with <code>runTest</code>, test dispatchers and a movable clock</td><td><code>TodayViewModelTest.kt:154</code> crosses midnight</td></tr>
+        <tr><td><b>Unit: Robolectric</b></td><td class="n">18</td><td>Android APIs without a database or UI (intents, settings)</td><td>onboarding intent tests</td></tr>
+        <tr><td><b>Integration: Room + sync</b></td><td class="n">112</td><td>Real <code>HealthSync</code> into in-memory Room from <code>FakeHealthSource</code>, paging, failures</td><td><code>PagingSyncTest.kt:16</code></td></tr>
+        <tr><td><b>Integration: migrations</b></td><td class="n">16</td><td>Every auto-migration 1→6 with seeded data, plus the whole chain</td><td><code>GymLogMigrationTest.kt:161</code></td></tr>
+        <tr><td><b>Integration: workers, files</b></td><td class="n">32</td><td>WorkManager, notifications, database file replace and erase</td><td><code>ReminderWorkTest.kt:36</code></td></tr>
+        <tr><td><b>UI: Compose</b></td><td class="n">350</td><td>Screens on Robolectric with fake data: texts, tones, content descriptions, font scale</td><td><code>SignalsScreenTest.kt:98</code></td></tr>
+        <tr><td><b>UI: route over Room</b></td><td class="n">21</td><td>A screen and its ViewModel over a real in-memory database</td><td><code>PlanCardRouteTest.kt:126</code></td></tr>
+        <tr><td><b>End-to-end style</b></td><td class="n">7</td><td>The real app wiring on Robolectric; no journey spans several screens</td><td><code>ShellWiringTest.kt:31</code></td></tr>
+        <tr><td><b>On a device</b></td><td class="n">0</td><td>No <code>androidTest</code> anywhere. Device behaviour is the owner's manual phone check.</td><td>–</td></tr>
+        <tr><td><b>Hidden acceptance</b></td><td class="n">0</td><td>The factory's <code>acceptance_dir</code> does not exist (light mode)</td><td>–</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Tests per module</h3>
+    <div class="bars">
+      <div class="bar"><div class="lbl">core:engine</div><div class="track"><div class="seg" style="width:100%;background:var(--accent)"></div></div><div class="val">243 · 2.07×</div></div>
+      <div class="bar"><div class="lbl">feature:today</div><div class="track"><div class="seg" style="width:72.4%;background:var(--accent)"></div></div><div class="val">176 · 2.45×</div></div>
+      <div class="bar"><div class="lbl">app</div><div class="track"><div class="seg" style="width:72%;background:var(--accent)"></div></div><div class="val">175 · 1.80×</div></div>
+      <div class="bar"><div class="lbl">data:local</div><div class="track"><div class="seg" style="width:63.8%;background:var(--accent)"></div></div><div class="val">155 · 1.81×</div></div>
+      <div class="bar"><div class="lbl">feature:body</div><div class="track"><div class="seg" style="width:54.3%;background:var(--accent)"></div></div><div class="val">132 · 1.53×</div></div>
+      <div class="bar"><div class="lbl">feature:move</div><div class="track"><div class="seg" style="width:43.2%;background:var(--accent)"></div></div><div class="val">105 · 1.07×</div></div>
+      <div class="bar"><div class="lbl">feature:goals</div><div class="track"><div class="seg" style="width:40.7%;background:var(--accent)"></div></div><div class="val">99 · 1.43×</div></div>
+      <div class="bar"><div class="lbl">feature:signals</div><div class="track"><div class="seg" style="width:34.2%;background:var(--accent)"></div></div><div class="val">83 · 1.64×</div></div>
+      <div class="bar"><div class="lbl">core:ui</div><div class="track"><div class="seg" style="width:30.9%;background:var(--accent)"></div></div><div class="val">75 · 0.96×</div></div>
+      <div class="bar"><div class="lbl">data:samsung</div><div class="track"><div class="seg" style="width:16.9%;background:var(--accent)"></div></div><div class="val">41 · 0.93×</div></div>
+      <div class="bar"><div class="lbl">feature:onboarding</div><div class="track"><div class="seg" style="width:12.3%;background:var(--accent)"></div></div><div class="val">30 · 1.15×</div></div>
+      <div class="bar"><div class="lbl">core:model, core:testing</div><div class="track"><div class="seg" style="width:5.3%;background:var(--accent)"></div></div><div class="val">13 · 0.7×</div></div>
+      <div class="bar"><div class="lbl">data:healthconnect</div><div class="track"><div class="seg" style="width:0%"></div></div><div class="val">0 · empty</div></div>
+    </div>
+    <p class="note">The second number is test code lines per production code line. <code>data:healthconnect</code> has only a build file so far; its HC-01..07 requirements are pending in an open change.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Code coverage</h2>
+  <div class="card">
+    <p>I measured coverage on the snapshot by running all 1,327 unit tests with JaCoCo. Android modules used AGP's unit-test coverage, with Robolectric's sandbox class loader included; JVM modules used plain JaCoCo. All tests passed except one known flake, described under this table.</p>
+    <div class="legend"><span><i style="background:var(--accent)"></i>Lines</span><span><i style="background:var(--bar2)"></i>Branches</span></div>
+    <div class="bars">
+      <div class="bar"><div class="lbl">core:engine</div><div class="track"><div class="seg" style="width:98%;background:var(--accent)"></div></div><div class="val">98.0 · 90.0</div></div>
+      <div class="bar"><div class="lbl">data:local</div><div class="track"><div class="seg" style="width:95.2%;background:var(--accent)"></div></div><div class="val">95.2 · 81.2</div></div>
+      <div class="bar"><div class="lbl">feature:move</div><div class="track"><div class="seg" style="width:95.4%;background:var(--accent)"></div></div><div class="val">95.4 · 64.5</div></div>
+      <div class="bar"><div class="lbl">feature:today</div><div class="track"><div class="seg" style="width:94.5%;background:var(--accent)"></div></div><div class="val">94.5 · 65.4</div></div>
+      <div class="bar"><div class="lbl">feature:body</div><div class="track"><div class="seg" style="width:94.4%;background:var(--accent)"></div></div><div class="val">94.4 · 59.1</div></div>
+      <div class="bar"><div class="lbl">feature:goals</div><div class="track"><div class="seg" style="width:94.4%;background:var(--accent)"></div></div><div class="val">94.4 · 61.7</div></div>
+      <div class="bar"><div class="lbl">feature:signals</div><div class="track"><div class="seg" style="width:93.2%;background:var(--accent)"></div></div><div class="val">93.2 · 61.2</div></div>
+      <div class="bar"><div class="lbl">feature:onboarding</div><div class="track"><div class="seg" style="width:92.5%;background:var(--accent)"></div></div><div class="val">92.5 · 53.9</div></div>
+      <div class="bar"><div class="lbl">core:ui</div><div class="track"><div class="seg" style="width:87.8%;background:var(--accent)"></div></div><div class="val">87.8 · 49.1</div></div>
+      <div class="bar"><div class="lbl">app</div><div class="track"><div class="seg" style="width:75%;background:var(--warn)"></div></div><div class="val">75.0 · 49.8</div></div>
+      <div class="bar"><div class="lbl">data:samsung</div><div class="track"><div class="seg" style="width:52.8%;background:var(--warn)"></div></div><div class="val">52.8 · 44.6</div></div>
+      <div class="bar"><div class="lbl">core:model</div><div class="track"><div class="seg" style="width:26.9%;background:var(--bad)"></div></div><div class="val">26.9 · 83.3</div></div>
+      <div class="bar"><div class="lbl"><b>All modules</b></div><div class="track"><div class="seg" style="width:88.7%;background:var(--accent-ink)"></div></div><div class="val"><b>88.7 · 60.7</b></div></div>
+    </div>
+    <div class="grid2">
+      <div>
+        <h3>Reading the numbers</h3>
+        <ul class="note">
+          <li><b>Lines are high everywhere that matters.</b> The engine, data layer and every feature are at 92–98%, which is above Google's "exemplary" 90%.</li>
+          <li><b>Branch coverage looks lower than it is.</b> The Compose compiler adds hidden <code>$changed</code> branches to every composable, and JaCoCo counts them. That is why UI modules show 49–65% branches against 88–95% lines. The engine, which has no Compose, is at 90%.</li>
+          <li><b>Each module counts only its own tests.</b> <code>core:model</code>'s <code>Records.kt</code> (68 lines) shows 0%, yet every feature reads those types. Cross-module use isn't credited, so the real totals are higher.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>What is not covered</h3>
+        <div class="scroll"><table>
+          <thead><tr><th>File (≥ 30 lines)</th><th class="n">Lines</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><code>SamsungHealthSource.kt</code></td><td class="n">0% of 179</td><td>SDK calls, phone-only by design</td></tr>
+            <tr><td><code>spike/MainActivity.kt</code>, <code>HealthConnectProbe.kt</code></td><td class="n">0% of 121</td><td>spike screens</td></tr>
+            <tr><td><code>SettingsRoute.kt</code></td><td class="n">0% of 50</td><td>wiring; its sections are tested</td></tr>
+            <tr><td><code>MainActivity.kt</code></td><td class="n">22%</td><td>activity setup</td></tr>
+            <tr><td><code>PulsePathWidget.kt</code></td><td class="n">22%</td><td>Glance UI never rendered</td></tr>
+            <tr><td><code>Charts.kt</code> (core:ui)</td><td class="n">55%</td><td>chart drawing paths</td></tr>
+            <tr><td><code>WidgetRefresh.kt</code></td><td class="n">66%</td><td>refresh paths</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note">The uncovered code is the same set the source review found: the SDK boundary, wiring, the widget UI and the spike screens.</p>
+      </div>
+    </div>
+    <p class="note"><b>TPLAN-15 flaked during this measurement.</b> In the third full run, under the extra load of coverage instrumentation, <code>PlanCardRouteTest</code> TPLAN-15 timed out at <code>PlanCardRouteTest.kt:155</code> (<code>ComposeTimeoutException</code>). It passed in the other two full runs and in a module-only re-run. That is 1 failure in 4 executions, even with the 60-second waits from #176, which supports the race described under Efficiency. A full instrumented run of the suite took about 10 minutes on this laptop.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Test data design</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>How it works</h3>
+      <ul>
+        <li><b>One shared source of truth:</b> <code>:core:testing</code> holds <code>FakeHealthSource</code> (a paged, sorted in-memory health source) and <code>SyntheticFixtures</code>, a seeded generator (<code>seed = 42</code>, <code>SyntheticFixtures.kt:30</code>).</li>
+        <li>Each generated day has 1 night of sleep, 1 Energy Score, SpO₂, skin temperature, 14 hourly heart-rate samples, 1 workout from 7 sports, and a weekly body scan with a slow weight decline.</li>
+        <li><b>It goes through the real write path:</b> 18 test files seed Room by running the real <code>HealthSync</code> over the fake source, so features read data the way the app stores it.</li>
+        <li><b>Features use their own fakes:</b> the 115 ViewModel and 350 Compose tests read feature-level fakes (<code>FakeTodayData</code>, <code>FakeMoveData</code>), not Room. Only 21 route tests and a few repository tests check the real mapping.</li>
+        <li><b>Edge cases are hand-built where they matter:</b> NaN in 20 test files, sleep across midnight in the bedtime engine tests, and Samsung error codes 2003/3000/3001 in the mapping tests.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>What the generator never produces</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Real-world condition</th><th>In fixtures?</th></tr></thead>
+        <tbody>
+          <tr><td>Missing days or data types (watch not worn)</td><td><span class="pill bad">Never</span></td></tr>
+          <tr><td>NaN or non-finite values</td><td><span class="pill warn">Hand-built only</span></td></tr>
+          <tr><td>Daylight-saving change</td><td><span class="pill bad">1 test</span> <code>ReminderPlannerTest.kt:114</code></td></tr>
+          <tr><td>Sleep starting before midnight</td><td><span class="pill warn">Hand-built only</span>; generated sleep always starts 00:30</td></tr>
+          <tr><td>A real backfill volume (12 months, &gt; 500 records a page)</td><td><span class="pill bad">Never</span>: 30 days max, 420 heart-rate samples. Paging is tested by shrinking the page size to 10.</td></tr>
+          <tr><td>Duplicates, partial pages, data changing between pages</td><td><span class="pill bad">Never</span>: the fake pages an immutable list</td></tr>
+          <tr><td>Sync failing part-way</td><td><span class="pill warn">data:local only</span>: <code>ScriptedSource</code> is not shared</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Duplication in test helpers</h3>
+    <p>The shared module is small (2 files, 133 lines), so each module grew its own helpers: 17 separate movable <code>Clock</code> classes (6 in <code>feature:today</code> alone), <code>Dispatchers.setMain</code> set up by hand in 27 files, two different <code>FakeSyncController</code>s, four near-identical real-time polling helpers, and 35 support files with 2,073 lines. That matters because CLAUDE.md rule 8 (every screen survives midnight) depends on those clocks behaving the same.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Effectiveness</h2>
+  <div class="card">
+    <div class="finding"><span class="pill good">Strength</span><p><b>Assertions check real values.</b> A scan of all 1,327 test bodies found almost no "does not crash" tests. Engine tests assert literal expected numbers instead of re-computing the formula, and UI tests check exact text, tone and accessibility labels. In total there are 3,653 assertion calls, 2.8 per test.</p><span class="ev">Weak exception: <code>RepositorySignalsDataTest.kt:46-48</code> checks only that values are non-null.</span></div>
+    <div class="finding"><span class="pill good">Strength</span><p><b>Data safety is well tested.</b> All five Room auto-migrations are tested with seeded data, plus the full 1→6 chain. Backup import of an older schema, a newer schema and a wrong passphrase is tested too.</p><span class="ev"><code>GymLogMigrationTest.kt:161-166</code>, <code>BackupImporterTest.kt:77,112,128</code></span></div>
+    <div class="finding"><span class="pill good">Strength</span><p><b>CI almost never fails on tests.</b> Of 39 failed CI runs:</p><ul><li>19 were GitHub billing, where the job never started</li><li>13 were spec-gate checks on spec PRs</li><li>4 were Robolectric downloads, fixed in #55 by running offline</li><li>1 was <code>featureMapCheck</code></li><li>2 were real test failures, both SYNC-07/06 on PR #16 (a race, fixed in <code>e9b5db8</code>)</li></ul><p>The "retry verify once" step never hid a flaky pass.</p><span class="ev">Runs 46404451859, 46405438054; retry warning fired in 4 runs, all of which failed anyway.</span></div>
+    <div class="finding"><span class="pill bad">Gap</span><p><b>Review, not tests, caught every serious defect.</b> All 6 high or medium review findings were behaviour the test writer's tests missed, although every gate had passed:</p><ul><li>rotation crash in Settings (high, #129)</li><li>onboarding wiring (#52)</li><li>WIDGET-03 tested the wrong starting state (#138)</li><li>a RES-02 failure state is never cleared (#140)</li><li>gym-log id trusted from the caller (#141)</li><li>a re-plan cancels a due reminder (#143)</li></ul><p>The test writer covers each scenario's text well but not lifecycle, state reset and cross-feature effects.</p><span class="ev">18 of 75 parsed low findings also concern tests. Test-related follow-ups: #59, #98, #135, #155, #194.</span></div>
+    <div class="finding"><span class="pill bad">Gap</span><p><b>Traceability proves names, not coverage.</b> <code>traceCheck</code> matches test names to requirement IDs with a text regex. It does not:</p><ul><li>link tests to the 780 scenarios</li><li>notice a test with no assertions</li><li>skip commented-out or <code>@Ignore</code>d tests</li><li>see 3 tests that have <code>@Config</code> between <code>@Test</code> and <code>fun</code>. Its regex is <code>@Test\s+fun</code>, verified in <code>build.gradle.kts</code>.</li></ul><p>17 requirements rest on a single test, including SYNC-08, STORE-07, BAK-03/15/18 and the flaky TPLAN-15.</p><span class="ev"><code>GoalsScreenTest.kt:317,594</code>, <code>SettingsScreenTest.kt:220</code>. The gates' scenario-title check (27 of 29 passed) is stronger, but runs only at build time.</span></div>
+    <div class="finding"><span class="pill bad">Gap</span><p><b>No test follows a user through the app.</b> There are 7 wiring tests, and the 37 navigation tests use placeholder screens. The widget's Glance UI (113 lines), <code>SamsungHealthSource</code> (289 lines, phone-only by design) and the sync worker with the real <code>HealthSync</code> are never exercised together. Nothing runs on a device, so the owner's phone check is the only end-to-end test, and it is still partly owed.</p><span class="ev"><code>SyncWorkerTest.kt:20-23</code> uses a fake controller. No <code>androidTest</code> directories.</span></div>
+    <div class="finding"><span class="pill warn">Gap</span><p><b>One screen breaks the midnight rule.</b> CLAUDE.md requires every screen to have a test that moves the clock past midnight. The Body charts re-read data by date (<code>BodyViewModel.kt:54-61</code>), but <code>BodyViewModelTest</code> never moves the clock. Workout detail and the gym log have no such test either.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Efficiency</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Execution time</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Run</th><th class="n">Median</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>CI, full-suite job</td><td class="n">4.0 min</td><td>setup 0.2 · <b>verify 3.2</b> · assembleDebug 0.4</td></tr>
+          <tr><td>CI, docs or spec only</td><td class="n">0.8 min</td><td>90 runs skip the tests (Scope step, #92)</td></tr>
+          <tr><td>CI verify before / after Scope</td><td class="n">4.4 → 2.0</td><td>minutes, median</td></tr>
+          <tr><td>All CI runs (successful)</td><td class="n">2.9 min</td><td>p90 7.3 min, longest job 21.3 min</td></tr>
+          <tr><td>Factory gates, local</td><td class="n">scoped</td><td>a normal-risk change runs only its module, and CI runs everything</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">About 7 tests a second in CI on a 4-core runner. 42% of tests use Robolectric (556 tests in 107 classes), the main cost. Robolectric runs offline from a pre-downloaded jar, which removed download failures after 30 Nov.</p>
+    </div>
+    <div class="card">
+      <h3>Agent time spent on tests</h3>
+      <div class="bars">
+        <div class="bar"><div class="lbl">Developer</div><div class="track"><div class="seg" style="width:100%;background:var(--accent)"></div></div><div class="val">27.1 min</div></div>
+        <div class="bar"><div class="lbl">Spec writer</div><div class="track"><div class="seg" style="width:45.8%;background:var(--bar2)"></div></div><div class="val">12.4 min</div></div>
+        <div class="bar"><div class="lbl">Debugger</div><div class="track"><div class="seg" style="width:45.4%;background:var(--bar2)"></div></div><div class="val">12.3 min</div></div>
+        <div class="bar"><div class="lbl">Test writer</div><div class="track"><div class="seg" style="width:27.7%;background:var(--warn)"></div></div><div class="val">7.5 min</div></div>
+        <div class="bar"><div class="lbl">Architect</div><div class="track"><div class="seg" style="width:4.8%;background:var(--bar2)"></div></div><div class="val">1.3 min</div></div>
+        <div class="bar"><div class="lbl">Reviewer</div><div class="track"><div class="seg" style="width:4.1%;background:var(--bar2)"></div></div><div class="val">1.1 min</div></div>
+      </div>
+      <p class="note">Medians per run; the developer figure is the median over the 33 issues that had both a test writer and a developer. The test writer costs a median $1.05 per story against $1.63 for the developer, so tests are about a third of build time.</p>
+      <p class="note">The real overhead is upstream: spec PRs took up to 6 architect rounds, and the lead's sessions are 39% of the $577 API-equivalent spend. Debugger runs dropped from 15 before the gates to 2 in the 29 gated PRs.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Waste and fragility in how tests run</h3>
+    <ul>
+      <li><b>Repeated heavy setup:</b> 34 places run a full 30-day fixture sync into a fresh database for each test. No <code>@BeforeClass</code> is used anywhere.</li>
+      <li><b>Real waits:</b> 4 <code>Thread.sleep(50)</code> polling loops, real <code>delay(10)</code> polling in 3 ViewModel tests, two 300 ms "has not started" waits that can pass when the code is wrong, and 60-second <code>waitUntil</code> ceilings in the route tests.</li>
+      <li><b>Unbounded parallelism:</b> <code>org.gradle.parallel=true</code> with no <code>maxParallelForks</code> or test heap. The in-memory databases in <code>feature:today</code> and <code>feature:body</code> are never closed. That is the likely cause of the TPLAN-15 flake (#135), which was fixed by raising waits from 10 s to 60 s (#176), not by removing the race.</li>
+      <li><b>Scope blind spot:</b> a change in a single feature module skips the <code>:app</code> tests, which hold the wiring, widget and reminder tests. CI catches this before merge, but only after the factory has said "green".</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Static analysis</h2>
+  <div class="tiles">
+    <div class="tile"><span class="k">Modules</span><span class="v">14</span><span class="s">1 app, 5 core/data, 6 features, 1 empty, 1 testing</span></div>
+    <div class="tile"><span class="k">Functions (production)</span><span class="v">670</span><span class="s">10.9 code lines on average</span></div>
+    <div class="tile"><span class="k">Cyclomatic complexity</span><span class="v">2.5</span><span class="s">average; p90 6, max 15</span></div>
+    <div class="tile"><span class="k">Functions over 10</span><span class="v">9</span><span class="s">1.3%; none over 15</span></div>
+    <div class="tile"><span class="k">Composables</span><span class="v">177</span><span class="s">18 ViewModels</span></div>
+    <div class="tile"><span class="k">Room</span><span class="v">16 / 15</span><span class="s">entities / DAOs, 36 queries, schema v6</span></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>Size by module (code lines)</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Module</th><th class="n">Files</th><th class="n">Main</th><th class="n">Test</th><th class="n">Avg CCN</th><th class="n">Max</th></tr></thead>
+        <tbody>
+          <tr><td>app</td><td class="n">33</td><td class="n">2,378</td><td class="n">4,286</td><td class="n">2.52</td><td class="n">10</td></tr>
+          <tr><td>feature:move</td><td class="n">16</td><td class="n">2,226</td><td class="n">2,385</td><td class="n">2.02</td><td class="n">14</td></tr>
+          <tr><td>data:local</td><td class="n">34</td><td class="n">2,077</td><td class="n">3,761</td><td class="n">2.38</td><td class="n">12</td></tr>
+          <tr><td>feature:today</td><td class="n">8</td><td class="n">1,378</td><td class="n">3,381</td><td class="n">3.13</td><td class="n">12</td></tr>
+          <tr><td>core:ui</td><td class="n">11</td><td class="n">1,373</td><td class="n">1,315</td><td class="n">2.85</td><td class="n">9</td></tr>
+          <tr><td>feature:body</td><td class="n">9</td><td class="n">1,319</td><td class="n">2,013</td><td class="n">1.79</td><td class="n">10</td></tr>
+          <tr><td>core:engine</td><td class="n">15</td><td class="n">1,166</td><td class="n">2,411</td><td class="n">3.87</td><td class="n">15</td></tr>
+          <tr><td>feature:goals</td><td class="n">6</td><td class="n">997</td><td class="n">1,423</td><td class="n">2.47</td><td class="n">10</td></tr>
+          <tr><td>feature:signals</td><td class="n">5</td><td class="n">717</td><td class="n">1,175</td><td class="n">2.04</td><td class="n">6</td></tr>
+          <tr><td>data:samsung</td><td class="n">7</td><td class="n">554</td><td class="n">515</td><td class="n">2.72</td><td class="n">7</td></tr>
+          <tr><td>feature:onboarding</td><td class="n">4</td><td class="n">397</td><td class="n">457</td><td class="n">2.52</td><td class="n">12</td></tr>
+          <tr><td>core:model, core:testing</td><td class="n">5</td><td class="n">272</td><td class="n">184</td><td class="n">–</td><td class="n">6</td></tr>
+          <tr><td><b>Total</b></td><td class="n"><b>153</b></td><td class="n"><b>14,854</b></td><td class="n"><b>23,306</b></td><td class="n"><b>2.50</b></td><td class="n"><b>15</b></td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">Code lines exclude blank lines and comments. Including them, production is 16.9k lines and tests are 28.2k. Comments are 2.6% of production lines, as the "comments only for complex code" rule intends.</p>
+    </div>
+    <div class="card">
+      <h3>Most complex functions</h3>
+      <div class="scroll"><table>
+        <thead><tr><th class="n">CCN</th><th>Function</th><th class="n">Lines</th></tr></thead>
+        <tbody>
+          <tr><td class="n">15</td><td><code>engine/roadmap/Goals.kt:33</code> <code>check</code></td><td class="n">21</td></tr>
+          <tr><td class="n">15</td><td><code>engine/roadmap/Roadmap.kt:186</code> <code>trainingMix</code></td><td class="n">36</td></tr>
+          <tr><td class="n">14</td><td><code>move/gym/GymLogForm.kt:78</code> <code>validateGymLog</code></td><td class="n">18</td></tr>
+          <tr><td class="n">13</td><td><code>engine/projection/Projection.kt:47</code> <code>project</code></td><td class="n">32</td></tr>
+          <tr><td class="n">12</td><td><code>engine/roadmap/Roadmap.kt:128</code> <code>energyTarget</code></td><td class="n">57</td></tr>
+          <tr><td class="n">12</td><td><code>data/local/ManualEntryRepository.kt:86</code></td><td class="n">23</td></tr>
+          <tr><td class="n">12</td><td><code>onboarding/OnboardingStep.kt:28</code> <code>onboardingStep</code></td><td class="n">33</td></tr>
+          <tr><td class="n">12</td><td><code>today/TodayScreen.kt:147, 314</code></td><td class="n">56, 31</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">The complexity sits where it belongs, in the pure engine. That is also the module with the most tests: 243 tests and 2.07 test lines per production line. Lizard 1.17.13 does not parse Kotlin's backtick test names reliably, so complexity is reported for production code only.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Against common benchmarks</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Measure</th><th class="n">PulsePath</th><th>Typical benchmark</th><th>Reading</th></tr></thead>
+      <tbody>
+        <tr><td>Average cyclomatic complexity</td><td class="n">2.5</td><td>2–5 for maintainable code; ≤ 10 per function (McCabe)</td><td><span class="pill good">Low</span> 98.7% of functions within 10</td></tr>
+        <tr><td>Function length</td><td class="n">avg 10.9, p90 26</td><td>Most guides flag 50–60 lines</td><td><span class="pill good">Short</span> 2 over 60 (the theme and one section)</td></tr>
+        <tr><td>Test code : production code</td><td class="n">1.57 : 1</td><td>1:1 to 2:1 for well-tested code</td><td><span class="pill good">Healthy</span></td></tr>
+        <tr><td>Tests per 1,000 code lines</td><td class="n">89</td><td>30–60 is common in product teams</td><td><span class="pill good">High</span></td></tr>
+        <tr><td>Test pyramid (unit / integration / UI+E2E)</td><td class="n">59 / 12 / 29</td><td>~70 / 20 / 10</td><td><span class="pill warn">UI-heavy</span> Robolectric UI tests stand in for integration</td></tr>
+        <tr><td>Flaky tests found</td><td class="n">2</td><td>Google reports ~1.5% of tests flaky at least once</td><td><span class="pill good">Low</span> TPLAN-15 and SYNC-07, both fixed</td></tr>
+        <tr><td><code>!!</code> in production / TODO</td><td class="n">0 / 0</td><td>Rule 7: no <code>!!</code> outside tests</td><td><span class="pill good">Clean</span></td></tr>
+        <tr><td>Line coverage</td><td class="n">88.7%</td><td>Google: 60 acceptable, 75 commendable, 90 exemplary</td><td><span class="pill good">Commendable</span> features 92–95%, engine 98%</td></tr>
+        <tr><td>Branch coverage</td><td class="n">60.7%</td><td>Usually 5–15 points below lines</td><td><span class="pill warn">Understated</span> by Compose's generated branches; engine 90%</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <div class="card">
+    <h3>Project history</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Measure</th><th class="n">Value</th></tr></thead>
+      <tbody>
+        <tr><td>Age</td><td class="n">2.5 days (30 Nov 16:22 to 2 Dec 16:34, +07:00)</td></tr>
+        <tr><td>Commits on main</td><td class="n">127: 34 / 67 / 26 per day</td></tr>
+        <tr><td>By type</td><td class="n">44 feat · 36 spec · 18 chore · 16 docs · 10 fix · 3 ci</td></tr>
+        <tr><td>PRs</td><td class="n">129 (124 merged) · 75 issues</td></tr>
+        <tr><td>Lines added: tests / production / specs / docs</td><td class="n">29,023 / 19,173 / 21,776 / 2,877</td></tr>
+        <tr><td>Specs</td><td class="n">24 capabilities, 232 requirements, 780 scenarios; 48 archived changes, 8 open</td></tr>
+        <tr><td>ADRs · string resources · dependencies</td><td class="n">6 · 264 · 30 libraries in the catalog</td></tr>
+        <tr><td>Most-changed production files</td><td class="n"><code>PulsePathApp.kt</code> 12 · <code>TodayViewModel.kt</code> 9 · <code>strings.xml</code> 9 · <code>ShellDestinations.kt</code> 8</td></tr>
+        <tr><td>Factory spend (API-equivalent)</td><td class="n">$577: claude-local $523, Actions $53, DeepSeek $1.55</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">More test code than production code was written every day, and specs nearly matched production code in volume. The wiring files (<code>PulsePathApp</code>, shell destinations) are the hotspots, and they are exactly where the end-to-end gap is.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Recommendations</h2>
+  <div class="card">
+    <div class="rec"><span class="rank">1</span><p><b>Teach the test writer what review keeps finding.</b> Add a checklist to its brief: rotation and process death, failure state cleared on retry, the starting state set explicitly, ids never taken from the caller, and effects on other features (reminders, widget).</p><span class="why">All 6 high or medium findings fall in these classes. The brief change costs nothing per story.</span></div>
+    <div class="rec"><span class="rank">2</span><p><b>Fix <code>traceCheck</code>:</b> allow annotations between <code>@Test</code> and <code>fun</code>, ignore comments, fail on <code>@Ignore</code>d tests that carry an ID, and report scenarios per requirement next to the test count.</p><span class="why">It's a one-line regex change plus a report column. Today it can't see 3 tests, and 17 requirements hang on one test.</span></div>
+    <div class="rec"><span class="rank">3</span><p><b>Remove the cause of TPLAN-15 rather than the symptom:</b> give the in-memory Room a test executor, close the databases, replace <code>Thread.sleep</code> polling, then lower the 60 s waits.</p><span class="why">The 60 s waits hide the race and slow every run of those tests.</span></div>
+    <div class="rec"><span class="rank">4</span><p><b>Grow <code>:core:testing</code>:</b> one <code>MutableClock</code>, a <code>MainDispatcherRule</code>, <code>ScriptedSource</code> moved there, and fixture options for gaps, NaN, a DST <code>ZoneId</code>, sleep before midnight and higher volume. Add one 12-month backfill test.</p><span class="why">This retires 17 clock classes and 27 dispatcher setups, and lets every feature test the conditions a real watch produces.</span></div>
+    <div class="rec"><span class="rank">5</span><p><b>Add 3–5 journey tests on Robolectric</b>, using the real app wiring from <code>ShellWiringTest</code>:</p><ul><li>onboarding → backfill → Today</li><li>set a goal → plan card → Done → widget state</li><li>export → import → same data</li></ul><p>Also run <code>:app</code> tests in scoped factory runs whenever a feature or <code>data:local</code> changes.</p><span class="why">The wiring files are the most-changed code and have the least end-to-end coverage.</span></div>
+    <div class="rec"><span class="rank">6</span><p><b>Add the missing midnight test for the Body charts</b>, workout detail and the gym log. Tighten <code>RepositorySignalsDataTest</code> to assert values.</p><span class="why">These are small, and they close CLAUDE.md rule 8 completely.</span></div>
+    <div class="rec"><span class="rank">7</span><p><b>Put coverage in CI:</b> enable AGP's unit-test coverage for debug, with <code>includeNoLocationClasses</code> so Robolectric classes count, and JaCoCo for the JVM modules. Report per module in the job summary and alert on drops.</p><span class="why">It's at 88.7% today. Without a number in CI, the next screens built in the redesign could lower it unnoticed.</span></div>
+    <div class="rec"><span class="rank">8</span><p><b>Cut device risk:</b> add a Glance render test for the widget and a small <code>androidTest</code> smoke test (launch, Today renders, widget adds) to run before each phone check.</p><span class="why">This costs the most. Device-only paths are 100% manual today, and the phone check has open items.</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>Limits of this analysis</h2>
+  <div class="card">
+    <ul class="note">
+      <li><b>Coverage setup:</b> coverage was measured on the snapshot once the factory builds were idle. It used an init script that changes no project files.</li>
+      <li><b>Coverage scope:</b> each module is measured only by its own tests, and Compose inflates the branch count.</li>
+      <li><b>Local gate attempts are invisible:</b> gates post only the final passing run, so the true first-try pass rate of local gates can't be counted.</li>
+      <li><b>Durations are medians:</b> agent durations are wall-clock, and some sessions ran overnight.</li>
+      <li><b>Architect counts are inflated:</b> findings are re-reported each round, so the totals count repeats.</li>
+      <li><b>TPLAN-15:</b> the flake was reproduced once in 4 runs. The causes listed are read from the code.</li>
+      <li><b>Sources:</b> static figures come from main at <code>a31aee4</code>. Factory and CI data cover 30 Nov 09:47Z to 2 Dec 09:41Z.</li>
+    </ul>
+  </div>
+</section>
+</div>
