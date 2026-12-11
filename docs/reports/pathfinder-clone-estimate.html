@@ -1,0 +1,315 @@
+<title>PathFinderAI Clone Estimate</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Source+Sans+3:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: single reading column, tables scroll in their own boxes, a week strip for the timeline */
+:root{
+  --bg:#f6f7fa; --surface:#ffffff; --fg:#1b2233; --muted:#5a6478; --line:#dde1ea;
+  --accent:#2f5bd3; --accent-soft:#e6ecfb; --warn:#a85d00; --warn-soft:#fff2df; --ok:#1d7a4d; --ok-soft:#e3f4ea;
+  --display:"Manrope",system-ui,sans-serif; --body:"Source Sans 3",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11151e; --surface:#181e2a; --fg:#e4e8f1; --muted:#9aa4b8; --line:#2a3242;
+  --accent:#86a5ff; --accent-soft:#1e2a48; --warn:#f0b35c; --warn-soft:#3a2a12; --ok:#6fd3a0; --ok-soft:#14321f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11151e; --surface:#181e2a; --fg:#e4e8f1; --muted:#9aa4b8; --line:#2a3242;
+  --accent:#86a5ff; --accent-soft:#1e2a48; --warn:#f0b35c; --warn-soft:#3a2a12; --ok:#6fd3a0; --ok-soft:#14321f; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16.5px;line-height:1.55}
+.wrap{max-width:980px;margin:0 auto;padding-block:40px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:clamp(28px,4.4vw,40px);font-weight:800}
+h2{font-size:24px;font-weight:700}
+h3{font-size:17px;font-weight:700}
+p{margin:0;max-width:68ch}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.lede{color:var(--muted);font-size:18px}
+section{display:flex;flex-direction:column;gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:4px}
+.kpi b{font-family:var(--display);font-size:28px;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:14px}
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:500;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+th.n{text-align:right}
+tfoot td{font-weight:600;border-top:2px solid var(--line)}
+.pill{display:inline-block;font-family:var(--mono);font-size:11.5px;padding:1px 7px;border-radius:99px;white-space:nowrap}
+.S{background:var(--ok-soft);color:var(--ok)} .M{background:var(--accent-soft);color:var(--accent)} .L{background:var(--warn-soft);color:var(--warn)}
+.src{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.note{background:var(--surface);border-left:3px solid var(--warn);padding:12px 16px;border-radius:0 8px 8px 0;color:var(--fg)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.muted{color:var(--muted)}
+.weeks{display:grid;grid-template-columns:110px repeat(6,minmax(88px,1fr));min-width:700px;font-size:14px}
+.weeks div{padding:8px;border-bottom:1px solid var(--line)}
+.weeks .h{font-family:var(--mono);font-size:12px;color:var(--muted);text-transform:uppercase}
+.bar{border-radius:6px;padding:6px 8px!important;margin:4px 0;font-weight:600;font-size:13px;border-bottom:0!important}
+.b1{background:var(--accent-soft);color:var(--accent)} .b2{background:var(--ok-soft);color:var(--ok)} .b3{background:var(--warn-soft);color:var(--warn)}
+code{font-family:var(--mono);font-size:.9em}
+ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:72ch}
+</style>
+
+<div class="wrap">
+<header style="display:flex;flex-direction:column;gap:12px">
+  <div class="eyebrow">Estimate v4 · 27 Nov 2026 · re-priced on Family Chores' real DeepSeek bill (9 items, $0.90)</div>
+  <h1>Building PathFinderAI's feature set with the AI factory</h1>
+  <p class="lede">What the app does once you are signed in, how it breaks into factory issues, and what it would take in weeks and dollars if the factory runs the way it does for Family Chores: specs and the merge gate in Claude Code on the desktop, build agents on DeepSeek, review on Claude Sonnet.</p>
+</header>
+
+<section>
+  <div class="kpis">
+    <div class="kpi"><b>56</b><span>factory issues (17 S · 35 M · 4 L) in 8 milestones, up from 50</span></div>
+    <div class="kpi"><b>3–4 weeks</b><span>to a pilot; builds take 3–9 minutes and run in parallel, so specs and content set the pace</span></div>
+    <div class="kpi"><b>≈ $15</b><span>agent API cost to build: about $10 DeepSeek (real bill) plus $4.50 of Claude reviews (range $10–25)</span></div>
+    <div class="kpi"><b>≈ $50 / mo</b><span>to run for 500 students: hosting plus Claude Haiku 5.5</span></div>
+  </div>
+  <p class="muted">The signed-in app is bigger than the public pages suggest: four roles (student, counselor, partner, admin), two interactive charts on the career map, a rule-based fallback when AI is unavailable, and an admin area with AI cost and error monitoring. It is also cheaper to run than I assumed: the app runs its AI on Claude Haiku 5.5.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Actuals · overnight run, 27–28 Nov</div>
+  <h2>Estimate against what happened</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Measure</th><th class="n">Estimate</th><th class="n">Actual</th></tr></thead>
+    <tbody>
+      <tr><td>Items built and merged</td><td class="n">56 planned</td><td class="n">55 (+2 in flight)</td></tr>
+      <tr><td>DeepSeek cost (real bill)</td><td class="n">≈ $10</td><td class="n">$10.42</td></tr>
+      <tr><td>DeepSeek per item</td><td class="n">≈ $0.15</td><td class="n">≈ $0.19</td></tr>
+      <tr><td>Claude Sonnet reviews</td><td class="n">≈ $4.50</td><td class="n">$6.41 (69 reviews, incl. reruns)</td></tr>
+      <tr><td>Total agent API</td><td class="n">≈ $15</td><td class="n">≈ $16.80</td></tr>
+      <tr><td>Factory time</td><td class="n">12–14 build days</td><td class="n">≈ 9 hours, 3 lanes in parallel</td></tr>
+      <tr><td>First pass, no gate fix</td><td class="n">—</td><td class="n">44 of 55; debugger on 9; 11 gate fixes</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The build time estimate was far too cautious: building was never the bottleneck; writing specs was. Most gate fixes came from gaps in the specs (one of them a real security hole caught by the AI review), not from DeepSeek's code. Nothing is deployed yet: the app has been tested only against PGlite and fakes, with no Supabase, Google sign-in or Vercel set up, and the styling is minimal.</p>
+</section>
+
+<section>
+  <div class="eyebrow">1 · What the app does</div>
+  <h2>Feature inventory</h2>
+  <p>Student pages were opened and read in a signed-in browser. Nothing was submitted: no quiz answers, no career map, no saved profile. Counselor, partner and admin pages need roles this account does not have, so those rows come from the app's own interface text, which ships in its code.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Area</th><th>What it does</th><th>Seen how</th></tr></thead>
+    <tbody>
+      <tr><td>Public site</td><td>Landing, About, Privacy, Terms; EN / VI throughout (full Vietnamese copy); marked "Alpha"</td><td class="src">opened</td></tr>
+      <tr><td>Sign-in</td><td>Google sign-in and email + password; account created on first sign-in</td><td class="src">opened</td></tr>
+      <tr><td>Dashboard</td><td>5-step getting-started checklist, "try this next" card, four quick actions, stats (quizzes, saved activities, connections, achievements), recent achievements, profile notice</td><td class="src">opened</td></tr>
+      <tr><td>Settings</td><td>Display name, campus (7 Vinschool campuses + Other), grade 6–12, role and profile status, language; delete account by typing DELETE (wipes quiz, map, activities, reflections, LinkUp, AI chats)</td><td class="src">opened</td></tr>
+      <tr><td>Discover quiz</td><td>6 questions: interests (up to 3 of 12, then "which part do you like"), strengths (up to 3), team role, working style, values (up to 3), goals (up to 3); progress, review and submit; retake replaces answers and updates the map and LinkUp</td><td class="src">opened Q1, rest from text</td></tr>
+      <tr><td>AI chat in the quiz</td><td>Side chat about the questions; "+ Add to my answers" copies a chat insight into the quiz; daily message limit</td><td class="src">opened</td></tr>
+      <tr><td>Career map</td><td>Generated by AI on submit; assessment summary (interests, strengths, values, goals); three ranked themes with "why this may fit", subjects, technical and soft skills; regenerate with a daily limit; rule-based map when AI is unavailable</td><td class="src">interface text</td></tr>
+      <tr><td>Skills map and radar</td><td>Radial map (you → themes → skills; tap a skill for how to practise it) and a six-axis radar (Analytical, Creative, Communication, Leadership, Technical, Collaboration) comparing answers with what the themes need, with "widest gaps to close"</td><td class="src">interface text</td></tr>
+      <tr><td>Try a subject</td><td>12 subjects, about 5 minutes each: a quick read in a local setting (a bubble tea stall, prices in đồng), 3 questions (multiple choice or put-in-order), something to try at home, "how did this feel?" leading to activities</td><td class="src">opened</td></tr>
+      <tr><td>Inspiration</td><td>Curated real people per career theme, Vietnamese and international, linking to videos and articles</td><td class="src">opened</td></tr>
+      <tr><td>Activities</td><td>26 example activities with category, time commitment and skill tags; search; saved / in progress / completed tabs</td><td class="src">opened</td></tr>
+      <tr><td>Progress</td><td>Completion %, reflections with a daily prompt, achievements (e.g. "Reflector"), skill levels (Starter, Developing, Building experience), counselor notes to the student, career map snapshot</td><td class="src">opened</td></tr>
+      <tr><td>LinkUp</td><td>Profile (looking for, project, interests, strengths, show me in matches); suggestions split into similar and complementary themes with a match score; intro request with topic and message; received / sent tabs with accept and decline; after accepting, the school email with copy and a "message on Google Chat" hint</td><td class="src">opened</td></tr>
+      <tr><td>Counselor</td><td>Cohort view filtered by campus, grade and name; counts (students, with map, unreviewed maps, needs discussion); top themes, interests and activities; engagement per activity; student detail with themes, saved activities, reflections; mark a map reviewed or "needs discussion" and leave a note</td><td class="src">interface text</td></tr>
+      <tr><td>Partner</td><td>Organisation profile (name, emoji logo, blurb, contact, website) shown beside its activities; engagement per activity (saved, completed, unique students)</td><td class="src">interface text</td></tr>
+      <tr><td>Admin</td><td>KPIs (users, quizzes, maps, today / week / month, engagement rate, LinkUp connections, pending requests), user growth, users with role change, activities, audit log; AI usage per day (calls, tokens, estimated cost at Haiku 5.5 prices); browser and server errors</td><td class="src">interface text</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Not found: a report export (the landing page promises one, but the code has no CSV or export screen), a report-a-student button, and email notifications. They may be unbuilt; the estimate includes a CSV export because the landing page sells it.</p>
+</section>
+
+<section>
+  <div class="eyebrow">2 · What the estimate is based on</div>
+  <h2>Measured factory numbers</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Measure</th><th class="n">Value</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Family Guardian: items built, 17–25 Nov</td><td class="n">37</td><td class="src">family-chores RESULTS.md</td></tr>
+      <tr><td>Family Guardian: all agent runs, total spend</td><td class="n">344 runs · $84.39</td><td class="src">RESULTS.md</td></tr>
+      <tr><td>Family Guardian: cost per built item, all-in (Sonnet, specs in Actions, rework included)</td><td class="n">$2.28</td><td class="src">RESULTS.md</td></tr>
+      <tr><td>Family Guardian: rework share of spend (audit v5)</td><td class="n">33 %</td><td class="src">factory-learnings.md</td></tr>
+      <tr><td>Family Chores (DeepSeek v4 pro): build agents per small item</td><td class="n">$0.11–0.17</td><td class="src">family-chores LOG.md</td></tr>
+      <tr><td>Family Chores: Claude Sonnet review per PR</td><td class="n">$0.06–0.07</td><td class="src">LOG.md</td></tr>
+      <tr><td>Family Chores, final: items built, first-pass green, debugger runs</td><td class="n">9 · 9 of 9 · 0</td><td class="src">RESULTS.md</td></tr>
+      <tr><td>Family Chores: database items (migration, RLS, triggers), build agents</td><td class="n">$0.20–0.27 metric</td><td class="src">RESULTS.md</td></tr>
+      <tr><td>Family Chores: DeepSeek metric total vs real console bill</td><td class="n">$1.82 → <b>$0.90</b></td><td class="src">DeepSeek console</td></tr>
+      <tr><td>Family Chores: review high/medium findings, gate code fixes</td><td class="n">0 · 0</td><td class="src">RESULTS.md</td></tr>
+      <tr><td>Family Chores: wall time per build</td><td class="n">3–9 min</td><td class="src">RESULTS.md</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The metric used peak prices, but every build ran off-peak, so the real bill was half. The factory now prices by time of day (D19). UI and AI-integration items are still unmeasured on DeepSeek, so they carry a larger buffer below.</p>
+</section>
+
+<section>
+  <div class="eyebrow">3 · Backlog</div>
+  <h2>56 factory issues in eight milestones</h2>
+  <p class="muted">Same stack as the factory already knows: Next.js, Supabase with RLS, PGlite tests, Vercel, Claude Haiku 5.5 for the in-app AI. PathFinderAI uses Convex; swapping it for Supabase keeps the factory's rules, skills and gates working unchanged.</p>
+  <div class="grid2">
+    <div class="card"><h3>M1 Foundations <span class="muted">· 10</span></h3><ul>
+      <li>Schema + RLS with 4 roles: student, counselor, partner, admin <span class="pill M">M</span></li>
+      <li>Google sign-in <span class="pill M">M</span></li>
+      <li>Email + password sign-in and reset <span class="pill M">M</span></li>
+      <li>Settings: name, campus, grade, language <span class="pill S">S</span></li>
+      <li>App shell with role-based navigation <span class="pill S">S</span></li>
+      <li>EN / VI i18n for every screen <span class="pill M">M</span></li>
+      <li>Landing page <span class="pill S">S</span></li>
+      <li>About, Privacy, Terms <span class="pill S">S</span></li>
+      <li>Delete account by typing DELETE <span class="pill M">M</span></li>
+      <li>AI gateway: per-student daily chat and map limits, fail closed <span class="pill M">M</span></li>
+    </ul></div>
+    <div class="card"><h3>M2 Discover and career map <span class="muted">· 11</span></h3><ul>
+      <li>Quiz model and 6-question seed <span class="pill M">M</span></li>
+      <li>Quiz flow: pick limits, follow-ups, review and submit <span class="pill M">M</span></li>
+      <li>Retake with confirm, updates map and LinkUp <span class="pill S">S</span></li>
+      <li>Quiz chat with "add to my answers" <span class="pill L">L</span></li>
+      <li>AI map: summary, 3 ranked themes, subjects, skills <span class="pill L">L</span></li>
+      <li>Rule-based fallback map <span class="pill M">M</span></li>
+      <li>Career map page <span class="pill M">M</span></li>
+      <li>Radial skills map, tap a skill to see how to practise it <span class="pill L">L</span></li>
+      <li>Six-axis radar and widest gaps <span class="pill M">M</span></li>
+      <li>Regenerate with a daily limit <span class="pill S">S</span></li>
+      <li>AI safety guardrails and an eval set <span class="pill M">M</span></li>
+    </ul></div>
+    <div class="card"><h3>M3 Try and explore <span class="muted">· 7</span></h3><ul>
+      <li>Subject taster: read, questions incl. ordering, try at home, feedback <span class="pill M">M</span></li>
+      <li>12 taster contents <span class="pill S">S</span></li>
+      <li>Inspiration gallery <span class="pill S">S</span></li>
+      <li>Activities catalogue with search and tabs <span class="pill M">M</span></li>
+      <li>Activity status: saved, in progress, completed <span class="pill S">S</span></li>
+      <li>Activities seed (26 examples) <span class="pill S">S</span></li>
+      <li>Dashboard: checklist, next step, stats <span class="pill M">M</span></li>
+    </ul></div>
+    <div class="card"><h3>M4 Progress <span class="muted">· 4</span></h3><ul>
+      <li>Reflections with a daily prompt <span class="pill S">S</span></li>
+      <li>Achievements engine <span class="pill M">M</span></li>
+      <li>Skill levels from activities <span class="pill M">M</span></li>
+      <li>Progress page with counselor notes and map snapshot <span class="pill M">M</span></li>
+    </ul></div>
+    <div class="card"><h3>M5 LinkUp <span class="muted">· 7</span></h3><ul>
+      <li>LinkUp profile and visibility <span class="pill M">M</span></li>
+      <li>Matches: similar and complementary, with score <span class="pill M">M</span></li>
+      <li>Intro request with topic and message, limits <span class="pill L">L</span></li>
+      <li>Received / sent, accept and decline <span class="pill M">M</span></li>
+      <li>Email reveal, copy, Google Chat hint <span class="pill S">S</span></li>
+      <li>In-app "they responded" notice <span class="pill S">S</span></li>
+      <li>Rules: one request per pair, hidden means unreachable <span class="pill S">S</span></li>
+    </ul></div>
+    <div class="card"><h3>M6 Counselor and partner <span class="muted">· 7</span></h3><ul>
+      <li>Cohort list with filters and test-account toggle <span class="pill M">M</span></li>
+      <li>Cohort summary: top themes, interests, activities, engagement <span class="pill M">M</span></li>
+      <li>Student detail, review status and note <span class="pill M">M</span></li>
+      <li>Cohort CSV export <span class="pill S">S</span></li>
+      <li>Partner organisation profile <span class="pill S">S</span></li>
+      <li>Partner manages own activities <span class="pill M">M</span></li>
+      <li>Partner engagement analytics <span class="pill M">M</span></li>
+    </ul></div>
+    <div class="card"><h3>M7 Admin and operations <span class="muted">· 6</span></h3><ul>
+      <li>Admin overview KPIs and user growth <span class="pill M">M</span></li>
+      <li>Users list and role change <span class="pill M">M</span></li>
+      <li>Activities administration <span class="pill M">M</span></li>
+      <li>Audit log <span class="pill M">M</span></li>
+      <li>AI usage: calls, tokens, estimated cost per day <span class="pill M">M</span></li>
+      <li>Browser and server error capture <span class="pill M">M</span></li>
+    </ul></div>
+    <div class="card"><h3>M8 Hardening <span class="muted">· 4</span></h3><ul>
+      <li>E2E: student journey <span class="pill M">M</span></li>
+      <li>E2E: counselor, partner, admin <span class="pill M">M</span></li>
+      <li>Example and test account seeding <span class="pill S">S</span></li>
+      <li>Security and privacy review pass <span class="pill M">M</span></li>
+    </ul></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">4 · Roadmap</div>
+  <h2>Five weeks to a pilot</h2>
+  <p class="muted">Family Guardian built 37 items in 9 days while its factory was still being built. With a working factory, 4–6 items a day is realistic. The pace is set by dependencies (schema → auth → quiz → map → LinkUp → counselor) and gate time, not build speed.</p>
+  <div class="tbl"><div class="weeks">
+    <div class="h"></div><div class="h">Days 1–2</div><div class="h">Week 1</div><div class="h">Week 2</div><div class="h">Week 3</div><div class="h">Week 4</div><div class="h">Week 5</div>
+    <div class="h">Owner</div><div><span class="bar b3" style="display:block">Setup, ADRs</span></div><div class="muted">Gates</div><div class="muted">Gates</div><div class="muted">Gates</div><div class="muted">Gates</div><div><span class="bar b3" style="display:block">Pilot</span></div>
+    <div class="h">Factory</div><div class="muted">Specs batch 1</div><div><span class="bar b1" style="display:block">M1, quiz</span></div><div><span class="bar b1" style="display:block">M2 map</span></div><div><span class="bar b1" style="display:block">M3 + M4</span></div><div><span class="bar b1" style="display:block">M5 + M6</span></div><div><span class="bar b1" style="display:block">M7 + M8</span></div>
+    <div class="h">Content</div><div><span class="bar b2" style="display:block">Brief</span></div><div><span class="bar b2" style="display:block">Quiz, careers</span></div><div><span class="bar b2" style="display:block">Tasters</span></div><div><span class="bar b2" style="display:block">Activities, people</span></div><div><span class="bar b2" style="display:block">VI review</span></div><div class="muted">Fixes</div>
+    <div class="h">External</div><div class="muted">OAuth client</div><div><span class="bar b3" style="display:block">School IT approval</span></div><div class="muted">…waits</div><div class="muted"></div><div class="muted">Partner invites</div><div class="muted">Pilot class</div>
+  </div></div>
+  <div class="tbl"><table>
+    <thead><tr><th>When</th><th>Goal</th><th>Done means</th></tr></thead>
+    <tbody>
+      <tr><td>Days 1–2</td><td>New repo from the factory copy (as Family Chores did); accounts; ADRs for stack, minors' data under PDPL, AI data sent to Anthropic, LinkUp safety, roles</td><td>CI green on the skeleton, 56 issues filed, first 10 specs merged</td></tr>
+      <tr><td>Week 1</td><td>M1 Foundations, quiz model and flow</td><td>A student signs in, sets campus and grade, switches language, can delete the account; AI limits enforced</td></tr>
+      <tr><td>Week 2</td><td>M2 career map</td><td>Quiz → AI map end to end, with the fallback map, radial skills map and radar</td></tr>
+      <tr><td>Week 3</td><td>M3 Try, M4 Progress</td><td>Tasters, inspiration, activities lifecycle, reflections and achievements working</td></tr>
+      <tr><td>Week 4</td><td>M5 LinkUp, M6 Counselor and partner</td><td>Intro requests with email reveal; counselor reviews a map and leaves a note; partner sees engagement</td></tr>
+      <tr><td>Week 5</td><td>M7 Admin, M8 Hardening, pilot</td><td>Admin with AI cost and errors; E2E green; one class using it</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="eyebrow">5 · Cost</div>
+  <h2>Factory cost to build</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Size</th><th class="n">Items</th><th class="n">DeepSeek real<br>per item</th><th class="n">Subtotal</th><th class="n">FG all-Sonnet<br>per item</th><th class="n">Subtotal</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pill S">S</span> pure logic (measured $0.06–0.09 real)</td><td class="n">17</td><td class="n">$0.07</td><td class="n">$1.19</td><td class="n">$1.40</td><td class="n">$23.80</td></tr>
+      <tr><td><span class="pill M">M</span> DB (measured $0.10–0.14) and UI (estimated)</td><td class="n">35</td><td class="n">$0.15</td><td class="n">$5.25</td><td class="n">$2.30</td><td class="n">$80.50</td></tr>
+      <tr><td><span class="pill L">L</span> AI chat, AI map, charts, intro requests</td><td class="n">4</td><td class="n">$0.30</td><td class="n">$1.20</td><td class="n">$4.60</td><td class="n">$18.40</td></tr>
+      <tr><td>Debugger, rebuilds, unmeasured UI risk</td><td class="n"></td><td class="n">+30 %</td><td class="n">$2.29</td><td class="n">+15 %</td><td class="n">$18.41</td></tr>
+      <tr><td>DeepSeek subtotal</td><td class="n"></td><td class="n"></td><td class="n">≈ $9.90</td><td class="n"></td><td class="n"></td></tr>
+      <tr><td>Claude Sonnet review, 56 PRs (measured $0.06–0.11)</td><td class="n"></td><td class="n">$0.08</td><td class="n">$4.48</td><td class="n">in item price</td><td class="n"></td></tr>
+    </tbody>
+    <tfoot><tr><td>Total agent API</td><td class="n">56</td><td></td><td class="n">≈ $15</td><td></td><td class="n">≈ $141</td></tr></tfoot>
+  </table></div>
+  <p class="muted"><b>Chosen: the Family Chores setup.</b> Build agents on DeepSeek, review on Sonnet, specs and gates in Claude Code on the owner's subscription (no API cost, but about 56 specs and 56 gate reviews use a good share of the plan's weekly limits). The all-Sonnet column stays as the fallback price: it weights Family Guardian's measured $2.28 average by size (S 0.6×, M 1×, L 2×).</p>
+  <div class="note"><b>Budget.</b> The whole build fits inside the $15 DeepSeek mark with room to spare (about $10 projected, $0.90 already spent on Family Chores). The factory now enforces it: builds stop when the DeepSeek balance falls below $5 (D20). <b>Switch rule:</b> an issue moves to Sonnet when its DeepSeek build fails twice or needs a gate fix by hand.</div>
+
+  <div class="grid2">
+    <div class="card"><h3>Running cost for a pilot school</h3>
+      <div class="tbl" style="border:0"><table>
+        <tbody>
+          <tr><td>Vercel Pro (Hobby is non-commercial)</td><td class="n">$20 / month</td></tr>
+          <tr><td>Supabase Pro (Free pauses when idle)</td><td class="n">$25 / month</td></tr>
+          <tr><td>GitHub, domain, email</td><td class="n">≈ $0–5 / month</td></tr>
+          <tr><td>Claude Haiku 5.5: quiz chat + career map, per student</td><td class="n">≈ $0.01</td></tr>
+          <tr><td>Same on Sonnet 5.5, if map quality needs it</td><td class="n">≈ $0.15–0.25</td></tr>
+          <tr><td><b>500 students on Haiku</b></td><td class="n"><b>≈ $50 / month all-in</b></td></tr>
+        </tbody>
+      </table></div>
+      <p class="muted" style="font-size:14px">PathFinderAI's own admin screen prices its AI at Haiku 5.5 ($0.10 / $0.50 per million tokens), so AI cost is a rounding error; hosting is most of the bill.</p>
+    </div>
+    <div class="card"><h3>People time</h3><ul>
+      <li><b>Owner:</b> 2 days setup, then about 1–2 h a day on picking work, escalations and the human gates. About 50–60 h over five weeks.</li>
+      <li><b>Content owner</b> (counselor or teacher): 6 quiz questions and option lists, theme and skill taxonomy, 12 tasters, about 26 activities, inspiration profiles, Vietnamese review. About 40–70 h, and the critical path.</li>
+      <li><b>School IT:</b> allow the app for under-18 Workspace accounts.</li>
+      <li><b>Partners:</b> invite organisations to post real activities.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">6 · Risks</div>
+  <h2>What could move the numbers</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Risk</th><th>Effect</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>DeepSeek not yet proven on DB, auth and UI items</td><td>Cost toward $65, more gate fixes</td><td>Finish Family Chores items #3–#6 first; switch to Sonnet per issue with <code>FACTORY_BUILD_PROVIDER</code></td></tr>
+      <tr><td>Interactive charts (radial skills map, radar) are design-heavy</td><td>More gate rounds; agents are weaker at visual judgement</td><td>Design tokens and a mock in the spec; visual check by the owner at the gate</td></tr>
+      <tr><td>Source code goes to a China-hosted API (Family Chores D13)</td><td>May be unacceptable for a school or client product</td><td>Student data never reaches DeepSeek, only code; use the Sonnet setup if the owner says no</td></tr>
+      <tr><td>Workspace for Education blocks third-party apps for under-18 users by default</td><td>Pilot slips until school IT acts</td><td>Ask the school in week 1; email sign-in as a fallback</td></tr>
+      <tr><td>Minors' data, peer discovery, AI advice</td><td>More review rounds; possible legal review</td><td>ADRs on day 1; LinkUp and AI specs flagged <code>privacy</code> so the architect runs on Opus</td></tr>
+      <tr><td>Career map quality</td><td>Spec can pass while the advice is poor</td><td>An eval set of 20–30 sample students reviewed by a counselor before the pilot</td></tr>
+      <tr><td>Quiz chat, career map output and counselor screens were not seen live</td><td>A few items may be bigger than sized</td><td>Walk through with a test account that has taken the quiz and has the counselor role before specs; budget +10 %</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">PathFinderAI is a student team's product. Matching its features is fine; reuse its name, copy, taster stories, survey figures or design and it stops being your own product.</p>
+</section>
+
+<section>
+  <div class="eyebrow">7 · Next</div>
+  <h2>Decisions</h2>
+  <ol class="steps">
+    <li><b>Decided:</b> Family Chores setup (DeepSeek builds, Sonnet review, desktop specs and gates), with the switch rule above.</li>
+    <li><b>Open:</b> who owns the content, which school is the pilot, and whether partners are in scope for the pilot or can wait.</li>
+    <li><b>Open:</b> confirm the owner accepts source code going to DeepSeek's China-hosted API for this project (no student data goes there).</li>
+  </ol>
+  <p class="muted">Family Chores' database items (#3–#6) are the early signal: if they build first pass, keep the ≈ $36 budget; if they need Sonnet, plan on the mixed ≈ $90.</p>
+</section>
+</div>
