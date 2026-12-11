@@ -1,0 +1,311 @@
+<title>AI Factory Portfolio Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one reading column, ledger tables and score bars; same visual family as the Waypoint run report and the architecture audit. */
+:root{
+  --bg:#f6f7f9;--surface:#fff;--fg:#1b2230;--muted:#5b6577;--line:#dde2ea;
+  --accent:#2457d6;--accent-soft:#e6edfd;--ok:#16794a;--ok-soft:#e2f4ea;--warn:#a35c00;--warn-soft:#fff1dc;--bad:#b42318;--bad-soft:#fde8e6;
+  --fg-c:#2457d6;--wp-c:#2f8f6b;--fc-c:#b0602c;--pp-c:#0f7b6c;
+  --display:"Space Grotesk",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#10141c;--surface:#171d29;--fg:#e5e9f0;--muted:#9aa4b6;--line:#2a3242;
+  --accent:#86a5ff;--accent-soft:#1d2946;--ok:#6fd3a0;--ok-soft:#13301f;--warn:#f0b35c;--warn-soft:#38290f;--bad:#ff8a80;--bad-soft:#3a1714;
+  --fg-c:#86a5ff;--wp-c:#6fd3a0;--fc-c:#f0a46c;--pp-c:#4fd1c5;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10141c;--surface:#171d29;--fg:#e5e9f0;--muted:#9aa4b6;--line:#2a3242;
+  --accent:#86a5ff;--accent-soft:#1d2946;--ok:#6fd3a0;--ok-soft:#13301f;--warn:#f0b35c;--warn-soft:#38290f;--bad:#ff8a80;--bad-soft:#3a1714;
+  --fg-c:#86a5ff;--wp-c:#6fd3a0;--fc-c:#f0a46c;--pp-c:#4fd1c5;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.55}
+.wrap{max-width:1040px;margin:0 auto;padding-block:40px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:48px}
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.2;text-wrap:balance}
+h1{font-size:clamp(28px,4.4vw,42px)}h2{font-size:24px}h3{font-size:17px}
+p{margin:0;max-width:74ch}
+section{display:flex;flex-direction:column;gap:16px}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.lede{color:var(--muted);font-size:18px}
+.muted{color:var(--muted)}.small{font-size:14px}
+code{font-family:var(--mono);font-size:.88em}
+a{color:var(--accent)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.kpi b{font-family:var(--display);font-size:28px;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:13.5px}
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:500;white-space:nowrap}
+tbody th{font-family:var(--body);font-size:14.5px;letter-spacing:0;text-transform:none;color:var(--fg);font-weight:600;white-space:normal}
+tr:last-child td,tr:last-child th{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;font-family:var(--mono);font-size:11px;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.up{background:var(--ok-soft);color:var(--ok)}.same{background:var(--accent-soft);color:var(--accent)}.down{background:var(--bad-soft);color:var(--bad)}.part{background:var(--warn-soft);color:var(--warn)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card ul,.card ol,section>ul,section>ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.card .tag{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.note{background:var(--surface);border-left:3px solid var(--warn);padding:12px 16px;border-radius:0 8px 8px 0}
+.note.ok{border-left-color:var(--ok)}.note.bad{border-left-color:var(--bad)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+.c-fg{background:var(--fg-c)}.c-wp{background:var(--wp-c)}.c-fc{background:var(--fc-c)}.c-pp{background:var(--pp-c)}
+.bars{display:flex;flex-direction:column;gap:7px}
+.bar{display:grid;grid-template-columns:170px 1fr 52px;align-items:center;gap:10px;font-size:14px}
+.bar .track{background:var(--accent-soft);border-radius:4px;height:14px;overflow:hidden;position:relative}
+.bar .fill{height:100%;border-radius:4px;background:var(--accent)}
+.bar .prev{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--fg);opacity:.55}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right}
+.f-fg{background:var(--fg-c)!important}.f-wp{background:var(--wp-c)!important}.f-fc{background:var(--fc-c)!important}.f-pp{background:var(--pp-c)!important}
+.score{display:flex;gap:28px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px}
+.score .big{font-family:var(--display);font-size:64px;font-weight:700;line-height:1;color:var(--accent);font-variant-numeric:tabular-nums}
+.score .big small{font-size:24px;color:var(--muted)}
+.score .was{font-family:var(--mono);font-size:13px;color:var(--muted)}
+.score p{flex:1;min-width:240px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.timeline{display:flex;flex-direction:column;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.tl{display:grid;grid-template-columns:110px 1fr;gap:14px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.tl:last-child{border-bottom:0}
+.tl time{font-family:var(--mono);font-size:13px;color:var(--muted);padding-top:2px}
+.tl b{font-weight:600}
+.pscore{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.ps{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:4px;border-top:4px solid var(--line)}
+.ps.fg{border-top-color:var(--fg-c)}.ps.wp{border-top-color:var(--wp-c)}.ps.fc{border-top-color:var(--fc-c)}.ps.pp{border-top-color:var(--pp-c)}
+.ps b{font-family:var(--display);font-size:40px;line-height:1.1;font-variant-numeric:tabular-nums}
+.ps b small{font-size:18px;color:var(--muted)}
+.ps .grade{font-family:var(--mono);font-size:12px;color:var(--muted)}
+@media (max-width:560px){.bar{grid-template-columns:118px 1fr 44px}.tl{grid-template-columns:1fr;gap:2px}}
+@media (prefers-reduced-motion:no-preference){.bar .fill{transition:width .6s ease}}
+</style>
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:12px">
+  <div class="eyebrow">AI factory · portfolio review · 17 Nov – 3 Dec 2026 · GMT+7</div>
+  <h1>Four apps, one factory: what it built, how well, and where it stands</h1>
+  <p class="lede">A review of the AI factory from its first commit inside Family Guardian (parental control) to the shared <code>nhanquy-tran/ai-factory</code> v1.7.1, across the four apps it built: Family Guardian, Family Chores, Waypoint (the PathFinderAI clone) and PulsePath. It compares how each app was built, how efficient and effective the factory was, how big, complex and well tested each app is, and re-scores the factory against the 28 Nov report and current frontier practice.</p>
+</header>
+
+<section>
+  <div class="kpis">
+    <div class="kpi"><b>~167</b><span>build PRs merged across 4 apps (plus 147 spec PRs)</span></div>
+    <div class="kpi"><b>37.4k</b><span>lines of product code (+2.3k SQL)</span></div>
+    <div class="kpi"><b>57.9k</b><span>lines of tests · 3,014 test cases</span></div>
+    <div class="kpi"><b>2,055</b><span>spec scenarios in 125 capabilities</span></div>
+    <div class="kpi"><b>$108</b><span>billed API spend for all four apps</span></div>
+    <div class="kpi"><b>$945</b><span>laptop work at API prices (paid by the Claude subscription)</span></div>
+  </div>
+  <p class="small muted">Measured 1–3 Dec 2026 on each app's <code>main</code> (Family Guardian d58e81a, Waypoint cc04b12, Family Chores b7e9ac9, PulsePath 22d01f2) and from GitHub. Lines are non-blank, excluding lockfiles, generated code and archived changes. Costs are the factory-metrics markers on PRs; "laptop" is Claude Code work priced at public API rates, not money spent.</p>
+</section>
+
+<section>
+  <h2>Verdict</h2>
+  <div class="score">
+    <div><div class="big">7.6<small> / 10</small></div><div class="was">was 7.0 on 28 Nov · 7.8 on the same rubric</div></div>
+    <p>In two and a half weeks the factory went from a set of workflows inside one app to a versioned, multi-stack product: 24 releases, 10 decisions, 45 recorded lessons, 321 tests of its own, and two build modes (cheap DeepSeek agents in GitHub Actions, and Claude Code builders on the laptop held to the same gates). It built a 20k-line Android app in three days and kept every app's code clean (no <code>any</code>, no TODOs, 88–99% line coverage). Most of the 28 Nov gaps are closed: spec rules for wiring, access and size, risk-tiered review with an architect, configurable lanes, and stack packs. What still separates it from frontier factories is the same weakest link as before, <b>checking that the product works for a user</b>, plus parallel cloud sandboxes and built-in security scanning, where the industry bar has also moved up since November.</p>
+  </div>
+</section>
+
+<section>
+  <h2>How the factory grew</h2>
+  <div class="timeline">
+    <div class="tl"><time>17 Nov</time><div><b>Born inside Family Guardian.</b> Test writer, developer and reviewer agents in GitHub Actions; Claude on the desktop writes specs and gates merges (FG ADR 0013).</div></div>
+    <div class="tl"><time>18 Nov</time><div><b>v4 and light mode.</b> Architecture audit: 217 metered runs, about $1.43 per item, a third of spend still rework; quality work sat in the unmetered human gate.</div></div>
+    <div class="tl"><time>27 Nov</time><div><b>Family Chores pilot.</b> Cheap build model (DeepSeek v4 pro) with a Claude reviewer from another model family; 10 of 10 items green on the first try for $2.53.</div></div>
+    <div class="tl"><time>27–28 Nov</time><div><b>Waypoint overnight run.</b> 57 items in about 10.6 h for $17.4, unattended. First human look: no stylesheet and a dead sign-in form. Scored 7.0 / 10.</div></div>
+    <div class="tl"><time>28 Nov</time><div><b>Extracted to <code>nhanquy-tran/ai-factory</code> v1.0.0.</b> Reusable workflows, stack packs, one-command onboarding (<code>init</code>, <code>setup-repo</code>, <code>doctor</code>), control pane for all apps.</div></div>
+    <div class="tl"><time>30 Nov</time><div><b>v1.3: any stack.</b> Test commands, globs and tool allowlists became config; the <code>android-compose</code> pack lets the factory build Kotlin apps (PulsePath).</div></div>
+    <div class="tl"><time>1 Dec</time><div><b>v1.4–v1.6: local build mode.</b> Claude Code builders on the laptop held to <code>ai-factory gates</code> (tests first, red, coverage, check, green); laptop cost on the control pane; per-commit gate cache and scoped Gradle checks.</div></div>
+    <div class="tl"><time>2 Dec</time><div><b>v1.7–v1.7.1: lessons from PulsePath M4/M5.</b> Fix rounds may add tests, build slots across worktrees, scoped Android checks by default, an architect verdict that a tool permission cannot lose.</div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Four apps, four ways of working</h2>
+  <p>The factory was not used the same way twice. Each app tried a different balance of model, autonomy and verification, which is what makes the comparison useful.</p>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th><span class="dot c-fg"></span>Family Guardian</th><th><span class="dot c-fc"></span>Family Chores</th><th><span class="dot c-wp"></span>Waypoint</th><th><span class="dot c-pp"></span>PulsePath</th></tr></thead>
+    <tbody>
+      <tr><th>Product</th><td>Parental monitoring: MV3 + MV2 browser extension, web dashboard, Supabase</td><td>Family chores and points: Supabase schema, RLS, SQL logic; web is a skeleton page</td><td>School career pathfinder (PathFinderAI clone): 18 pages, 13 tables</td><td>Android fitness roadmap from Galaxy Watch data: 15 Gradle modules, Compose, Room</td></tr>
+      <tr><th>Role in the story</th><td>Birthplace; the factory evolved here (v1 to v4)</td><td>Cost experiment with a cheap model</td><td>Unattended scale test overnight</td><td>New stack; local build mode at volume</td></tr>
+      <tr><th>Builders</th><td>Claude Sonnet in Actions; Claude on the desktop for fixes</td><td>DeepSeek v4 pro in Actions</td><td>DeepSeek v4 pro in Actions, up to 3 in parallel</td><td>Claude Code sub-agents on the laptop (Sonnet builders, Opus lead); 1 Actions build</td></tr>
+      <tr><th>Specs</th><td>Spec writer in Actions (autopilot) and on the desktop</td><td>Desktop</td><td>Desktop, in 7 waves during the run</td><td>Desktop lead; architect review on every risk-high spec</td></tr>
+      <tr><th>Review</th><td>Risk-tiered, architect, <code>@claude</code> fixer, docs and architecture jobs</td><td>One light Sonnet review</td><td>One light Sonnet review</td><td>Sonnet/Opus review plus architect (63 runs)</td></tr>
+      <tr><th>Product checks</th><td>27 Playwright e2e tests, 30 hidden acceptance tests</td><td>None (no UI)</td><td>None; 13 manual fixes the next morning</td><td>Static privacy and navigation gates; device checks mostly still owed</td></tr>
+      <tr><th>Human role</th><td>Gate and owner fixes (13 commits on factory PRs)</td><td>Dispatch and merge</td><td>Spec waves, merge, morning fixes</td><td>Lead session runs builders; owner approves</td></tr>
+      <tr><th>Active days</th><td class="n">11</td><td class="n">2</td><td class="n">3 (one night)</td><td class="n">3</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Efficiency and effectiveness</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Measure</th><th class="n">Family Guardian</th><th class="n">Family Chores</th><th class="n">Waypoint</th><th class="n">PulsePath</th></tr></thead>
+    <tbody>
+      <tr><th>Build PRs merged</th><td class="n">37 in Actions + desktop builds</td><td class="n">10</td><td class="n">57</td><td class="n">~63 (45 tagged local)</td></tr>
+      <tr><th>Build PRs per active day</th><td class="n">3.4</td><td class="n">5</td><td class="n">19</td><td class="n">21</td></tr>
+      <tr><th>Product code per active day</th><td class="n">780 lines</td><td class="n">~200 lines</td><td class="n">2,890 lines</td><td class="n">6,670 lines</td></tr>
+      <tr><th>Merged with no later commit (first pass)</th><td class="n">59% (22/37)</td><td class="n">100% (10/10)</td><td class="n">79% (45/57)</td><td class="n">89% (40/45)*</td></tr>
+      <tr><th>Median PR open → merge</th><td class="n">9.8 min</td><td class="n">1.5 min</td><td class="n">1.7 min</td><td class="n">7.5 min</td></tr>
+      <tr><th>AI reviews asking for changes</th><td class="n">30 / 152 (20%)</td><td class="n">0 / 10</td><td class="n">14 / 73 (19%)</td><td class="n">6 / 53 (11%)</td></tr>
+      <tr><th>High / medium review findings</th><td class="n">4 / 47</td><td class="n">0 / 0</td><td class="n">0 / 15</td><td class="n">1 / 5</td></tr>
+      <tr><th>Billed API cost</th><td class="n">$86.74</td><td class="n">$2.53</td><td class="n">$17.42</td><td class="n">$1.55**</td></tr>
+      <tr><th>Billed cost per build PR</th><td class="n">~$2.34</td><td class="n">$0.25</td><td class="n">$0.31</td><td class="n">~$0.02</td></tr>
+      <tr><th>Laptop work at API prices</th><td class="n">$308</td><td class="n">not metered</td><td class="n">not metered</td><td class="n">$636 (~$11 per build)</td></tr>
+      <tr><th>CI success (pass / pass+fail)</th><td class="n">97.0%</td><td class="n">88.9%</td><td class="n">98.2%</td><td class="n">84.1%</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted">* Local gates post only the final passing run, so retries inside a local build are not visible. ** PulsePath's reviews and architect ran on the Claude subscription ($68.41 at API prices, not billed); only DeepSeek's $1.55 was charged. Family Guardian's API cost includes the factory's own development (fixer, docs and architecture jobs, full-mode runs) and the $286 laptop figure is mostly one long lead session.</p>
+  <div class="grid2">
+    <div class="card"><h3>What the numbers say</h3>
+      <ul>
+        <li><b>Cost is not the constraint.</b> A cheap model built Waypoint and Family Chores for about $0.30 per item. Even PulsePath's Claude builders, priced at API rates, cost about $11 per build: inside the $7–70 per merged feature the industry reports.</li>
+        <li><b>Throughput rose with every app.</b> From 3.4 builds a day in Family Guardian to about 20 a day for Waypoint and PulsePath, and PulsePath's builds were bigger (20k lines of Kotlin in three days).</li>
+        <li><b>First-pass quality follows spec quality, not model price.</b> The tiny, well-specified Family Chores items were 100% first pass; Family Guardian's early, evolving factory was 59%.</li>
+      </ul>
+    </div>
+    <div class="card"><h3>Where effort still goes</h3>
+      <ul>
+        <li><b>Specs need rounds.</b> PulsePath's architect asked for changes on 39 of 63 risk-high specs: the design review now catches what used to reach the build.</li>
+        <li><b>The human gate is still real work.</b> Waypoint needed 13 manual commits after its run; Family Guardian's owner added 13 commits to factory PRs.</li>
+        <li><b>"Built" is not "verified".</b> PulsePath shipped v1.0 with most phone checks still owed; Waypoint was unusable until the morning fixes.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Size, complexity and test level</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Measure</th><th class="n">Family Guardian</th><th class="n">Family Chores</th><th class="n">Waypoint</th><th class="n">PulsePath</th></tr></thead>
+    <tbody>
+      <tr><th>Stack</th><td class="n">TypeScript, WXT, Next.js, Supabase</td><td class="n">TypeScript, Supabase</td><td class="n">TypeScript, Next.js, Supabase</td><td class="n">Kotlin, Compose, Android</td></tr>
+      <tr><th>Product code (lines / files)</th><td class="n">8,540 / 161</td><td class="n">177 / 8</td><td class="n">8,667 / 91</td><td class="n">20,024 / 194</td></tr>
+      <tr><th>SQL (lines)</th><td class="n">896</td><td class="n">214</td><td class="n">1,142</td><td class="n">0 (Room)</td></tr>
+      <tr><th>Test code (lines / files)</th><td class="n">18,687 / 172</td><td class="n">1,367 / 14</td><td class="n">7,222 / 87</td><td class="n">30,625 / 288</td></tr>
+      <tr><th>Test : code ratio</th><td class="n">2.19</td><td class="n">3.50*</td><td class="n">0.83</td><td class="n">1.53</td></tr>
+      <tr><th>Test cases (per 1k product lines)</th><td class="n">1,211 (142)</td><td class="n">48 (123*)</td><td class="n">286 (33)</td><td class="n">1,469 (73)</td></tr>
+      <tr><th>Line / branch coverage</th><td class="n">92.5% / 87.3%</td><td class="n">98.8% / 100%</td><td class="n">93.9% / 83.8%</td><td class="n">88.7% / 60.7%**</td></tr>
+      <tr><th>E2E / hidden acceptance tests</th><td class="n">27 / 30</td><td class="n">0 / 0</td><td class="n">0 / 0</td><td class="n">0 / 0</td></tr>
+      <tr><th>Capabilities / requirements / scenarios</th><td class="n">33 / 310 / 879</td><td class="n">9 / 20 / 44</td><td class="n">56 / 154 / 218</td><td class="n">27 / 296 / 914</td></tr>
+      <tr><th>Decisions (ADRs)</th><td class="n">26</td><td class="n">3</td><td class="n">5</td><td class="n">6</td></tr>
+      <tr><th>Modules / external libraries</th><td class="n">4 / 23</td><td class="n">2 / 15</td><td class="n">2 / 17</td><td class="n">15 / 32</td></tr>
+      <tr><th>Lines per product file</th><td class="n">53</td><td class="n">22</td><td class="n">95</td><td class="n">103</td></tr>
+      <tr><th>Decision points per 1k lines</th><td class="n">166</td><td class="n">232</td><td class="n">95</td><td class="n">110</td></tr>
+      <tr><th><code>any</code> or suppressions / TODO / lint off</th><td class="n">0 / 0 / 4</td><td class="n">0 / 0 / 0</td><td class="n">0 / 0 / 0</td><td class="n">4 / 0 / 0</td></tr>
+      <tr><th>Complexity index (0–10)</th><td class="n"><b>7.5</b></td><td class="n"><b>2.0</b></td><td class="n"><b>5.5</b></td><td class="n"><b>8.0</b></td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted">* Family Chores' ratio and density count its SQL, where most of its logic lives. ** PulsePath's coverage comes from one local JaCoCo run on 2 Dec (CI does not measure it yet); Compose-generated branches pull the branch figure down (its engine module alone: 98% lines, 90% branches). Coverage scopes differ: Waypoint excludes pages and route handlers. Decision points count <code>if</code>, loops, <code>case</code>/<code>when</code>, <code>catch</code>, <code>&amp;&amp;</code>, <code>||</code> and <code>?:</code>, a rough proxy for cyclomatic complexity.</p>
+  <p><b>Complexity index</b> combines four things, each 0–10, equally weighted: size (product lines including SQL, on a log scale), architecture breadth (modules, deploy targets), integration risk (platform APIs, browsers, devices, privacy rules) and logic density (decision points per 1k lines). Family Guardian scores high on integration risk: two extension manifests, three browsers, a dashboard, scheduled database jobs and a strict privacy ADR. PulsePath is the largest and most modular, and depends on device-only health APIs that agents cannot test against.</p>
+</section>
+
+<section>
+  <h2>Project scores</h2>
+  <p>Each app gets six sub-scores from 0 to 10, combined with fixed weights. The scores mix three kinds of evidence: measured numbers (coverage, ratios, first-pass rate), rule checks (typing escapes, RLS, privacy gates) and judgement on what was verified in the real product. Size and complexity are reported above, not scored: a small app is not penalised for being small, but it gains nothing on product verification without a user interface.</p>
+  <div class="pscore">
+    <div class="ps fg"><span class="grade">Family Guardian</span><b>8.5<small> / 10</small></b><span class="small muted">Best tested and most verified: e2e and hidden acceptance tests, 26 ADRs.</span></div>
+    <div class="ps pp"><span class="grade">PulsePath</span><b>7.8<small> / 10</small></b><span class="small muted">Largest and most thoroughly specified; coverage not in CI, device checks owed.</span></div>
+    <div class="ps fc"><span class="grade">Family Chores</span><b>7.4<small> / 10</small></b><span class="small muted">Spotless but tiny; no user interface to verify.</span></div>
+    <div class="ps wp"><span class="grade">Waypoint</span><b>7.0<small> / 10</small></b><span class="small muted">Clean, well-covered logic; no product verification, morning fixes by hand.</span></div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Dimension (weight)</th><th class="n">Family Guardian</th><th class="n">Family Chores</th><th class="n">Waypoint</th><th class="n">PulsePath</th><th>How it is scored</th></tr></thead>
+    <tbody>
+      <tr><th>Test strength (25%)</th><td class="n">9.5</td><td class="n">8.0</td><td class="n">7.5</td><td class="n">8.0</td><td class="small">Coverage, test ratio and density, e2e and acceptance suites</td></tr>
+      <tr><th>Spec and traceability (15%)</th><td class="n">9.0</td><td class="n">7.5</td><td class="n">7.0</td><td class="n">9.0</td><td class="small">Scenarios per requirement, every scenario named by a test, ADRs</td></tr>
+      <tr><th>Code health (15%)</th><td class="n">9.0</td><td class="n">8.5</td><td class="n">8.5</td><td class="n">8.0</td><td class="small">Escapes and suppressions, file size, logic density, modularity</td></tr>
+      <tr><th>Delivery effectiveness (20%)</th><td class="n">7.0</td><td class="n">9.5</td><td class="n">7.5</td><td class="n">8.5</td><td class="small">First-pass rate, review changes and high findings, manual fixes</td></tr>
+      <tr><th>Security and privacy (10%)</th><td class="n">9.0</td><td class="n">8.5</td><td class="n">8.0</td><td class="n">8.5</td><td class="small">RLS on every table, privacy gates, high findings caught before merge</td></tr>
+      <tr><th>Product verification (15%)</th><td class="n">7.5</td><td class="n">1.5</td><td class="n">3.5</td><td class="n">4.5</td><td class="small">Runs as a user would: e2e, device checks, first human look</td></tr>
+      <tr><th>Overall</th><td class="n"><b>8.5</b></td><td class="n"><b>7.4</b></td><td class="n"><b>7.0</b></td><td class="n"><b>7.8</b></td><td class="small">Weighted sum</td></tr>
+    </tbody>
+  </table></div>
+  <div class="bars" aria-label="Product verification by app">
+    <div class="small muted">Product verification is the spread that matters most</div>
+    <div class="bar"><span>Family Guardian</span><div class="track"><div class="fill f-fg" style="width:75%"></div></div><span class="v">7.5</span></div>
+    <div class="bar"><span>PulsePath</span><div class="track"><div class="fill f-pp" style="width:45%"></div></div><span class="v">4.5</span></div>
+    <div class="bar"><span>Waypoint</span><div class="track"><div class="fill f-wp" style="width:35%"></div></div><span class="v">3.5</span></div>
+    <div class="bar"><span>Family Chores</span><div class="track"><div class="fill f-fc" style="width:15%"></div></div><span class="v">1.5</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>The factory now, against the 28 Nov report</h2>
+  <p>Same eleven dimensions as the Waypoint run report. The marker on each bar is the 28 Nov score. "Today's bar" is how far the frontier moved on that dimension since November, which is why the score against today's practice (7.6) is lower than the score on the old rubric (7.8).</p>
+  <div class="bars">
+    <div class="bar"><span>Cost efficiency</span><div class="track"><div class="fill" style="width:90%"></div><i class="prev" style="left:95%"></i></div><span class="v">9.0</span></div>
+    <div class="bar"><span>Test-first discipline</span><div class="track"><div class="fill" style="width:90%"></div><i class="prev" style="left:85%"></i></div><span class="v">9.0</span></div>
+    <div class="bar"><span>Learning loop</span><div class="track"><div class="fill" style="width:90%"></div><i class="prev" style="left:85%"></i></div><span class="v">9.0</span></div>
+    <div class="bar"><span>Observability</span><div class="track"><div class="fill" style="width:85%"></div><i class="prev" style="left:80%"></i></div><span class="v">8.5</span></div>
+    <div class="bar"><span>Code quality</span><div class="track"><div class="fill" style="width:85%"></div><i class="prev" style="left:80%"></i></div><span class="v">8.5</span></div>
+    <div class="bar"><span>Spec quality</span><div class="track"><div class="fill" style="width:80%"></div><i class="prev" style="left:60%"></i></div><span class="v">8.0</span></div>
+    <div class="bar"><span>Security gates</span><div class="track"><div class="fill" style="width:75%"></div><i class="prev" style="left:75%"></i></div><span class="v">7.5</span></div>
+    <div class="bar"><span>Autonomy</span><div class="track"><div class="fill" style="width:75%"></div><i class="prev" style="left:70%"></i></div><span class="v">7.5</span></div>
+    <div class="bar"><span>Review depth</span><div class="track"><div class="fill" style="width:70%"></div><i class="prev" style="left:60%"></i></div><span class="v">7.0</span></div>
+    <div class="bar"><span>Throughput / scheduling</span><div class="track"><div class="fill" style="width:60%"></div><i class="prev" style="left:50%"></i></div><span class="v">6.0</span></div>
+    <div class="bar"><span>Product verification</span><div class="track"><div class="fill" style="width:35%"></div><i class="prev" style="left:25%"></i></div><span class="v">3.5</span></div>
+  </div>
+  <div class="legend"><span><span class="dot" style="background:var(--accent)"></span>now, against today's bar</span><span>| 28 Nov score</span></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Dimension</th><th class="n">28 Nov</th><th class="n">Now</th><th></th><th>What changed, and what the frontier does now</th></tr></thead>
+    <tbody>
+      <tr><th>Cost efficiency</th><td class="n">9.5</td><td class="n">9.0</td><td><span class="pill down">−0.5</span></td><td>Actions builds still cost ~$0.30 per item. Laptop builds cost ~$11 at API prices (inside the industry's $7–70 per merged feature) but use subscription limits, and the two long lead sessions (Family Guardian and PulsePath) account for $552 of them.</td></tr>
+      <tr><th>Test-first discipline</th><td class="n">8.5</td><td class="n">9.0</td><td><span class="pill up">+0.5</span></td><td>Local gates enforce the tests commit, red per test commit, coverage by scenario title and tests-not-weakened, on any stack (Kotlin too). Matches the frontier's generator/evaluator split.</td></tr>
+      <tr><th>Learning loop</th><td class="n">8.5</td><td class="n">9.0</td><td><span class="pill up">+0.5</span></td><td>45 lessons became rules, and the shared core carries them to every app at once (the 28 Nov "back-port to templates" gap). Frontier tools now learn candidate rules automatically from review feedback (Cursor Bugbot: 44k learned rules); this one is curated by hand.</td></tr>
+      <tr><th>Observability</th><td class="n">8.0</td><td class="n">8.5</td><td><span class="pill up">+0.5</span></td><td>One control pane for four apps, laptop work priced at API rates, evidence on every PR. Local retries and CI noise are still hidden or misleading.</td></tr>
+      <tr><th>Code quality</th><td class="n">8.0</td><td class="n">8.5</td><td><span class="pill up">+0.5</span></td><td>Zero typing escapes or TODOs across 37k lines, 88–99% line coverage, pack gates for wiring, navigation and privacy. PulsePath coverage is not yet measured in CI.</td></tr>
+      <tr><th>Spec quality</th><td class="n">6.0</td><td class="n">8.0</td><td><span class="pill up">+2.0</span></td><td>Spec gate checks wiring, access, size and per-pack rules; requirement IDs trace to tests; an architect reviews risky specs. Still 39 of 63 PulsePath specs needed changes.</td></tr>
+      <tr><th>Security gates</th><td class="n">7.5</td><td class="n">7.5</td><td><span class="pill same">±0</span></td><td>Better: protected paths, destructive SQL, Android privacy gate, budget gate. But the frontier made SAST, dependency checks and secret scanning standard for every agent PR (GitHub, Jun and Nov 2026), and the factory runs none of them.</td></tr>
+      <tr><th>Autonomy</th><td class="n">7.0</td><td class="n">7.5</td><td><span class="pill up">+0.5</span></td><td>PulsePath's M6 ran as an autopilot; 79–100% first pass in Actions apps. Specs and merges still go through a Claude desktop session, by design (decision 0006).</td></tr>
+      <tr><th>Review depth</th><td class="n">6.0</td><td class="n">7.0</td><td><span class="pill up">+1.0</span></td><td>Risk tiers, an architect on specs and a second stage for risky builds, with a reviewer from another model family. Frontier review now runs several verifying reviewers in parallel and ranks findings.</td></tr>
+      <tr><th>Throughput / scheduling</th><td class="n">5.0</td><td class="n">6.0</td><td><span class="pill up">+1.0</span></td><td>Configurable lanes, shared lanes, build slots and parallel local builders. The frontier runs many pre-warmed cloud sandboxes; Stripe found worktrees on one machine do not scale, and that is the factory's ceiling today.</td></tr>
+      <tr><th>Product verification</th><td class="n">2.5</td><td class="n">3.5</td><td><span class="pill up">+1.0</span></td><td>Static wiring and navigation gates, and Playwright e2e in Family Guardian (app-level, not in the core). No preview deploy, browser run or device run before merge; frontier agents now run the app and attach video and screenshots to the PR.</td></tr>
+      <tr><th>Average</th><td class="n">7.0</td><td class="n"><b>7.6</b></td><td><span class="pill up">+0.6</span></td><td>7.8 on the 28 Nov rubric; 7.6 against December 2026 practice.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Against industry yardsticks</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Yardstick</th><th>Industry</th><th>This factory</th></tr></thead>
+    <tbody>
+      <tr><th>Merged agent PRs needing no human commit</th><td>67.9% in a 5-month production study (arXiv 2612.01448, Dec 2026)</td><td>59–100% by app; 79% Waypoint, 89% PulsePath (visible part)</td></tr>
+      <tr><th>Agent PR acceptance</th><td>69% across Codex, Copilot and Devin (AIDev dataset, Feb 2026); 83% of agent PRs merged within two weeks (Octoverse 2026, secondary source)</td><td>Every build PR that reached review was merged; failures were fixed in the PR, not abandoned</td></tr>
+      <tr><th>Cost per merged change</th><td>Single to low double-digit dollars (arXiv 2612.01448); $7–70 per feature in blogs (unverified)</td><td>$0.25–0.31 billed with DeepSeek; ~$11 at API prices with Claude builders</td></tr>
+      <tr><th>Review cost</th><td>About $15–25 and 20 min per PR for Anthropic Code Review (vendor, Mar 2026)</td><td>Cents per review on Sonnet; deeper only for risk-high work</td></tr>
+      <tr><th>Agent-written share at scale</th><td>Stripe: 1,300+ agent PRs a week, all human-reviewed (Feb 2026); Cursor: 30%+ of its own PRs</td><td>Close to 100% of feature code in all four apps; one owner reviews</td></tr>
+      <tr><th>Developer productivity</th><td>METR: experienced developers 19% slower with AI (2025), −4% (CI −15% to +9%) in Feb 2026; DORA 2025: more throughput, less stability</td><td>Not comparable: the owner specifies and gates rather than codes. The stability concern matches the product-verification gap here.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted">Most industry numbers are vendor-reported. Benchmark scores such as SWE-bench Verified are saturated (vendors report 95–97%) and were not used.</p>
+</section>
+
+<section>
+  <h2>What moves it to 8.5</h2>
+  <ol>
+    <li><b>Verify the product before merge.</b> A preview deploy plus a Playwright smoke run (every page opens, sign-in works, each form submits) for web apps, in the core, not per app. For Android, Robolectric screen flows per feature and a tracked device checklist that blocks a release. This is the largest gap in every report so far (product verification 3.5 → 7).</li>
+    <li><b>Turn on platform security scanning.</b> CodeQL, dependency review and secret scanning on all four repos, run on every agent PR. Mostly configuration (security gates 7.5 → 8.5).</li>
+    <li><b>Move builders off the laptop.</b> Run Claude Code builders in Actions or cloud sandboxes with the same gates, so parallelism is not capped by one machine and two build slots (throughput 6 → 7.5).</li>
+    <li><b>Measure PulsePath coverage in CI</b> with Kover and thresholds, as the TypeScript apps do.</li>
+    <li><b>Parallel, verified review on risk-high PRs</b> and automatic rule candidates from review findings, so the learning loop does not depend on someone writing the lesson down (review depth 7 → 8).</li>
+    <li><b>Make local retries visible.</b> Post every gates run, not only the passing one, so first-pass rates for laptop builds are real.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Method and sources</h2>
+  <ul class="small">
+    <li><b>Apps:</b> fresh clones of each app's <code>main</code> on 1–3 Dec 2026; GitHub PRs, issues, comments and workflow runs through <code>gh</code> (paginated); test counts and coverage from the latest <code>main</code> CI logs, except PulsePath (local JaCoCo run, 2 Dec). No builds were run for this report.</li>
+    <li><b>Costs:</b> sum of <code>factory-metrics</code> markers on PRs; Family Chores' figure overstates the real DeepSeek bill (early runs priced at peak rates); Family Guardian counts 344 early markers without a provider as API spend.</li>
+    <li><b>Factory:</b> <code>nhanquy-tran/ai-factory</code> at v1.7.1: 24 releases, 23 merged PRs, 10 decisions, 45 lessons, 321 tests in 35 test files, ~9.8k lines of scripts, workflows, packs and control pane.</li>
+    <li><b>Earlier reports:</b> Waypoint factory run (28 Nov, 7.0 / 10, same eleven dimensions); factory architecture audit (18 Nov, no numeric score).</li>
+    <li><b>Industry:</b> <a href="https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents" target="_blank" rel="noopener">Stripe Minions</a> (Feb 2026), <a href="https://arxiv.org/abs/2612.01448" target="_blank" rel="noopener">arXiv 2612.01448</a> (Dec 2026), <a href="https://cursor.com/blog/bugbot-learning" target="_blank" rel="noopener">Cursor Bugbot learning</a> (Apr 2026), <a href="https://cursor.com/blog/agent-computer-use" target="_blank" rel="noopener">Cursor cloud agents</a> (Feb 2026), <a href="https://claude.com/blog/code-review" target="_blank" rel="noopener">Anthropic Code Review</a> (Mar 2026), <a href="https://openai.com/index/harness-engineering/" target="_blank" rel="noopener">OpenAI harness engineering</a> (Feb 2026), <a href="https://github.blog/changelog/2026-06-09-security-validation-for-third-party-coding-agents" target="_blank" rel="noopener">GitHub security validation for agents</a> (Jun 2026), <a href="https://arxiv.org/html/2602.08915" target="_blank" rel="noopener">AIDev agent PR study</a> (Feb 2026), <a href="https://metr.org/blog/2026-02-24-uplift-update/" target="_blank" rel="noopener">METR uplift update</a> (Feb 2026), <a href="https://dora.dev/dora-report-2025/" target="_blank" rel="noopener">DORA 2025</a>.</li>
+    <li><b>Limits:</b> the four apps used different factory versions and modes, so differences mix factory progress with app type. Line counts and decision points use simple pattern matching. Scores are judgement anchored on the numbers above, not a formula alone.</li>
+  </ul>
+</section>
+
+</div>

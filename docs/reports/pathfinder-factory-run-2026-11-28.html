@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waypoint Factory Run</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{
+  --bg:#f6f7f9;--surface:#fff;--fg:#1b2230;--muted:#5b6577;--line:#dde2ea;
+  --accent:#2457d6;--accent-soft:#e6edfd;--ok:#16794a;--ok-soft:#e2f4ea;--warn:#a35c00;--warn-soft:#fff1dc;--bad:#b42318;--bad-soft:#fde8e6;
+  --display:"Space Grotesk",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#10141c;--surface:#171d29;--fg:#e5e9f0;--muted:#9aa4b6;--line:#2a3242;
+  --accent:#86a5ff;--accent-soft:#1d2946;--ok:#6fd3a0;--ok-soft:#13301f;--warn:#f0b35c;--warn-soft:#38290f;--bad:#ff8a80;--bad-soft:#3a1714;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10141c;--surface:#171d29;--fg:#e5e9f0;--muted:#9aa4b6;--line:#2a3242;
+  --accent:#86a5ff;--accent-soft:#1d2946;--ok:#6fd3a0;--ok-soft:#13301f;--warn:#f0b35c;--warn-soft:#38290f;--bad:#ff8a80;--bad-soft:#3a1714;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.55}
+.wrap{max-width:1000px;margin:0 auto;padding:40px 16px 72px;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.2;text-wrap:balance}
+h1{font-size:clamp(28px,4.4vw,40px)}h2{font-size:24px}h3{font-size:17px}
+p{margin:0;max-width:72ch}
+section{display:flex;flex-direction:column;gap:16px}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.lede{color:var(--muted);font-size:18px}
+.muted{color:var(--muted)}
+code{font-family:var(--mono);font-size:.88em}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.kpi b{font-family:var(--display);font-size:28px;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:13.5px}
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:500;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;font-family:var(--mono);font-size:11px;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.done{background:var(--ok-soft);color:var(--ok)}.part{background:var(--warn-soft);color:var(--warn)}.todo{background:var(--bad-soft);color:var(--bad)}
+.hi{background:var(--bad-soft);color:var(--bad)}.md{background:var(--warn-soft);color:var(--warn)}.lo{background:var(--accent-soft);color:var(--accent)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card ul,.card ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px}
+.note{background:var(--surface);border-left:3px solid var(--warn);padding:12px 16px;border-radius:0 8px 8px 0}
+.note.bad{border-left-color:var(--bad)}.note.ok{border-left-color:var(--ok)}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{display:grid;grid-template-columns:150px 1fr 56px;align-items:center;gap:10px;font-size:14px}
+.bar .track{background:var(--accent-soft);border-radius:4px;height:14px;overflow:hidden}
+.bar .fill{background:var(--accent);height:100%;border-radius:4px}
+.bar .fill.ok{background:var(--ok)}.bar .fill.warn{background:var(--warn)}.bar .fill.bad{background:var(--bad)}
+.bar .v{font-family:var(--mono);font-size:13px;text-align:right}
+.cols{display:flex;align-items:flex-end;gap:6px;height:160px;padding:12px 12px 0;background:var(--surface);border:1px solid var(--line);border-radius:10px 10px 0 0;overflow-x:auto}
+.cols div{flex:1;min-width:30px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%}
+.cols i{display:block;width:100%;background:var(--accent);border-radius:4px 4px 0 0}
+.cols b{font-family:var(--mono);font-size:12px;font-weight:600}
+.colx{display:flex;gap:6px;padding:6px 12px 10px;background:var(--surface);border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;overflow-x:auto}
+.colx span{flex:1;min-width:30px;text-align:center;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.score{display:flex;gap:24px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px}
+.score .big{font-family:var(--display);font-size:64px;font-weight:700;line-height:1;color:var(--accent)}
+.score .big small{font-size:24px;color:var(--muted)}
+.score p{flex:1;min-width:240px}
+@media (max-width:560px){.bar{grid-template-columns:110px 1fr 48px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:12px">
+  <div class="eyebrow">Factory post-mortem · overnight run 27–28 Nov 2026 · GMT+7</div>
+  <h1>The AI factory building Waypoint (the PathFinderAI clone)</h1>
+  <p class="lede">A deep read of last night's unattended run in <code>nhanquy-tran/waypoint</code>: what the factory did, what it got wrong, how well it worked, and what to change. The focus is the factory, not the product. Every number comes from GitHub (113 PRs, 57 issues, 803 workflow runs), factory metrics posted on PRs, the repo itself and <code>docs/BUILD-LOG.md</code>.</p>
+</header>
+
+<section>
+  <div class="kpis">
+    <div class="kpi"><b>57</b><span>issues built and merged by the factory (plus 56 spec PRs)</span></div>
+    <div class="kpi"><b>~10.6 h</b><span>first build 22:39 → last factory merge 09:16</span></div>
+    <div class="kpi"><b>79%</b><span>merged with no human or Claude code fix (45 of 57)</span></div>
+    <div class="kpi"><b>$17.2</b><span>API cost: $10.42 DeepSeek + $6.79 Sonnet review (≈ $0.30 per item)</span></div>
+    <div class="kpi"><b>15.1k</b><span>lines of TypeScript (8.2k product, 6.9k tests) + 1.1k SQL</span></div>
+    <div class="kpi"><b>7.0 / 10</b><span>factory score against frontier practice</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>Verdict in one paragraph</h2>
+  <p>As a code-producing pipeline the factory is very good: it turned 57 specs into 15k lines of strictly typed, well-tested code overnight for the price of a sandwich, and a cross-family reviewer caught a real security hole (#36). As a product-producing pipeline it is not there yet. Every gate was green at 08:00, but the first time a person opened the app it had <b>no stylesheet at all</b> and the <b>email sign-in form had no handler</b>; both were fixed by hand at 09:33. The factory verifies that code matches the spec; nothing verifies that the app works for a user. Closing that gap, and fixing the scheduler that left builds idle for two hours, is what separates it from frontier factories.</p>
+</section>
+
+<section>
+  <h2>How the run unfolded</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Time (GMT+7)</th><th>What happened</th></tr></thead>
+    <tbody>
+      <tr><td class="n">21:47</td><td>Skeleton pushed: factory copied from Family Chores (DeepSeek v4 pro build agents, Claude Sonnet review, budget gate at $5).</td></tr>
+      <tr><td class="n">21:55 – 06:58</td><td>Claude on the desktop writes and merges 56 spec PRs in seven waves (median 1.6 min open → merge). New waves added as the backlog drained: views (#78–83), pages (#119–122), follow-ups (#137–161).</td></tr>
+      <tr><td class="n">22:39</td><td>First build starts. 13 items merge in the first hour; peak throughput.</td></tr>
+      <tr><td class="n">23:37 – 01:12</td><td>Three factory rules learned and committed mid-run (#6 scratch files, #36 access columns, #29 seeds).</td></tr>
+      <tr><td class="n">00:15</td><td>Checkpoint: 16 items merged, ~$1.84 spent, every one first-pass green.</td></tr>
+      <tr><td class="n">02:00 – 07:00</td><td>Throughput falls to 1–5 items/hour: larger page-level items (#120–#122) need narrowing, debugger runs and gate fixes.</td></tr>
+      <tr><td class="n">08:04</td><td>Final build log: 55 merged, 306 tests, $10.42 DeepSeek. Budget gate never tripped.</td></tr>
+      <tr><td class="n">08:09 – 09:26</td><td>Deployment wiring (Vercel, Supabase migrations workflow; one failed migration run, then green).</td></tr>
+      <tr><td class="n">09:16</td><td>Last factory merge (#161 regenerate career map).</td></tr>
+      <tr><td class="n">09:33 – 09:35</td><td><b>First look at the real app:</b> no CSS, dead email sign-in, landing lists unstyled. Fixed by hand in two commits.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Feature merges per hour</h3>
+  <div>
+    <div class="cols">
+      <div><b>13</b><i style="height:100%"></i></div><div><b>12</b><i style="height:92%"></i></div><div><b>9</b><i style="height:69%"></i></div>
+      <div><b>5</b><i style="height:38%"></i></div><div><b>5</b><i style="height:38%"></i></div><div><b>1</b><i style="height:8%"></i></div>
+      <div><b>3</b><i style="height:23%"></i></div><div><b>4</b><i style="height:31%"></i></div><div><b>3</b><i style="height:23%"></i></div>
+      <div><b>1</b><i style="height:8%"></i></div><div><b>1</b><i style="height:8%"></i></div>
+    </div>
+    <div class="colx"><span>23h</span><span>00h</span><span>01h</span><span>02h</span><span>03h</span><span>04h</span><span>05h</span><span>06h</span><span>07h</span><span>08h</span><span>09h</span></div>
+  </div>
+  <p class="muted">The first three hours delivered 60% of the items. Later items were larger UI and wiring work, and the spec queue was refilled in waves, so builds waited.</p>
+</section>
+
+<section>
+  <h2>Factory statistics</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Flow</h3>
+      <div class="tbl"><table><tbody>
+        <tr><td>Build PRs merged</td><td class="n">57</td></tr>
+        <tr><td>Spec PRs merged</td><td class="n">56</td></tr>
+        <tr><td>Build wall time, median / max</td><td class="n">8 / 36 min</td></tr>
+        <tr><td>Spec merged → feature merged, median / p90</td><td class="n">101 / 140 min</td></tr>
+        <tr><td>Feature PR open → merge, median</td><td class="n">1.8 min</td></tr>
+        <tr><td>Throughput, average / peak</td><td class="n">5.4 / 13 per h</td></tr>
+        <tr><td>Concurrent builds, max</td><td class="n">3</td></tr>
+      </tbody></table></div>
+    </div>
+    <div class="card">
+      <h3>Quality of first attempts</h3>
+      <div class="tbl"><table><tbody>
+        <tr><td>Merged with no fix commit</td><td class="n">45 / 57 (79%)</td></tr>
+        <tr><td>Debugger agent needed</td><td class="n">10 (18%)</td></tr>
+        <tr><td>Debugger changed a test (arbitrated)</td><td class="n">8</td></tr>
+        <tr><td>Gate fixes by Claude (PRs / commits)</td><td class="n">12 / 15</td></tr>
+        <tr><td>Items too big, narrowed by hand</td><td class="n">2 (#121, #122)</td></tr>
+        <tr><td>AI reviews / changes needed</td><td class="n">73 / 14</td></tr>
+        <tr><td>Review findings high / medium / low</td><td class="n">0 / 15 / 166</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+
+  <h3>Build-slot utilisation over the 9.7 h build window</h3>
+  <div class="bars">
+    <div class="bar"><span>idle (0 builds)</span><div class="track"><div class="fill bad" style="width:22%"></div></div><span class="v">2.1 h</span></div>
+    <div class="bar"><span>1 build</span><div class="track"><div class="fill warn" style="width:60%"></div></div><span class="v">5.9 h</span></div>
+    <div class="bar"><span>2 builds</span><div class="track"><div class="fill" style="width:16%"></div></div><span class="v">1.5 h</span></div>
+    <div class="bar"><span>3 builds</span><div class="track"><div class="fill ok" style="width:3%"></div></div><span class="v">0.3 h</span></div>
+  </div>
+  <p class="muted">Effective parallelism was about 1.0: total build time (9.7 h) roughly equals the window. Lanes (shared, database, web) serialise most items, and the queue emptied twice while specs were being written.</p>
+
+  <h3>Agent effort and cost (factory metrics)</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Agent</th><th>Model</th><th class="n">Runs</th><th class="n">Turns</th><th class="n">Agent minutes</th><th class="n">Cost</th></tr></thead>
+    <tbody>
+      <tr><td>Test writer</td><td>deepseek-v4-pro</td><td class="n">57</td><td class="n">1,720</td><td class="n">165</td><td class="n">$4.19</td></tr>
+      <tr><td>Developer</td><td>deepseek-v4-pro</td><td class="n">57</td><td class="n">2,402</td><td class="n">244</td><td class="n">$5.60</td></tr>
+      <tr><td>Debugger</td><td>deepseek-v4-pro</td><td class="n">10</td><td class="n">283</td><td class="n">41</td><td class="n">$0.83</td></tr>
+      <tr><td>Reviewer</td><td>claude-sonnet-5-5</td><td class="n">73</td><td class="n">510</td><td class="n">24</td><td class="n">$6.79</td></tr>
+      <tr><td>Spec writer + gate</td><td>Claude desktop</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">subscription</td></tr>
+    </tbody>
+    <tfoot><tr><td colspan="5">Total API (DeepSeek console $10.42 + Sonnet metric $6.79)</td><td class="n">≈ $17.2</td></tr></tfoot>
+  </table></div>
+  <p class="muted">The reviewer costs more than the developer: each review reads ~178k input tokens (mostly cache) for a 1.5k-token verdict. 121 agent tool calls were denied by permissions (most often <code>check-migrations.sh</code> and <code>tsc</code>), each one a wasted turn.</p>
+</section>
+
+<section>
+  <h2>The app the factory produced</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Size</h3>
+      <div class="tbl"><table><tbody>
+        <tr><td>Production TS/TSX</td><td class="n">8,207 LOC · 88 files</td></tr>
+        <tr><td>Tests (TS)</td><td class="n">6,935 LOC · 82 files</td></tr>
+        <tr><td>SQL migrations</td><td class="n">1,136 LOC · 19 files</td></tr>
+        <tr><td>OpenSpec specs and changes</td><td class="n">6,314 lines · 56 capabilities</td></tr>
+        <tr><td>Factory code (.github, .claude)</td><td class="n">2,753 LOC</td></tr>
+        <tr><td>Lines added by build PRs</td><td class="n">22,299 (+536 deleted)</td></tr>
+        <tr><td>Pages / tables</td><td class="n">18 / 13</td></tr>
+      </tbody></table></div>
+      <p class="muted">Non-blank lines; lockfile and archived changes excluded.</p>
+    </div>
+    <div class="card">
+      <h3>Code quality</h3>
+      <div class="tbl"><table><tbody>
+        <tr><td>Tests</td><td class="n">313 passing · 89 files · 16 s</td></tr>
+        <tr><td>Coverage lines / branches</td><td class="n">93.7% / 83.1%</td></tr>
+        <tr><td>Typecheck, lint, build</td><td class="n">green</td></tr>
+        <tr><td>Test : code ratio</td><td class="n">0.85</td></tr>
+        <tr><td><code>any</code>, <code>@ts-ignore</code>, eslint-disable, TODO</td><td class="n">0 · 0 · 0 · 0</td></tr>
+        <tr><td>Duplicated lines (6-line windows)</td><td class="n">3.1%</td></tr>
+        <tr><td>Tables with RLS</td><td class="n">13 / 13</td></tr>
+        <tr><td>Largest file</td><td class="n">i18n.ts, 691 lines</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+  <div class="note"><b>Read the coverage with care.</b> Pages, layouts, route handlers, the proxy and the Supabase server client are excluded from coverage (commit <code>7ccf4bb</code>), so 93.7% is measured on 1,285 statements of logic and components, not on the code that wires them together. That excluded layer is exactly where the morning's defects were.</div>
+</section>
+
+<section>
+  <h2>Findings</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Finding</th><th>Severity</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>F1</td><td><b>Green gates, unusable app.</b> No global stylesheet existed and the email sign-in form had no handler. No gate renders a page or clicks through a flow, and no spec asked for styling or for the form to submit.</td><td><span class="pill hi">high</span></td><td><code>4068ef4</code>, <code>84f4864</code> (09:33)</td></tr>
+      <tr><td>F2</td><td><b>Most defects are spec gaps, not model gaps.</b> 11 of the gate fixes trace to what the desktop-written specs left out (access columns, row filters, seed effects, form wiring, admin read paths).</td><td><span class="pill md">medium</span></td><td>BUILD-LOG gate fixes</td></tr>
+      <tr><td>F3</td><td><b>Cross-family review earns its cost.</b> Sonnet reviewing DeepSeek code found the campus privilege escalation (#36), unfiltered reads (#120) and a 1000-row aggregation (#122). One false finding was rejected with proof.</td><td><span class="pill lo">positive</span></td><td>PR #97, #144, #148</td></tr>
+      <tr><td>F4</td><td><b>Scheduler starves.</b> 2.1 h with zero builds, effective parallelism ≈ 1, 101 min median wait from spec merge to feature merge.</td><td><span class="pill md">medium</span></td><td>workflow run timings</td></tr>
+      <tr><td>F5</td><td><b>Item sizing is manual.</b> #121 and #122 were too large for one build and had to be narrowed by hand, spawning #146 and #149.</td><td><span class="pill md">medium</span></td><td>PR #145, #148</td></tr>
+      <tr><td>F6</td><td><b>Test writer makes environment mistakes</b> (e.g. expecting a raw apostrophe from React's escaped HTML). The developer correctly refused to work around it; the debugger arbitrated 8 test changes.</td><td><span class="pill lo">low</span></td><td>PR #130 notes</td></tr>
+      <tr><td>F7</td><td><b>CI noise hides signal.</b> 58 phantom <code>pull_request</code> CI failures (bot-triggered, no jobs) and 53 cancelled push runs: 64 of 803 runs read as red although nothing failed.</td><td><span class="pill lo">low</span></td><td><code>gh run list</code></td></tr>
+      <tr><td>F8</td><td><b>Review is one light stage.</b> Waypoint's copy has no architect or quality stage; <code>risk-tier.mjs</code> is present but nothing escalates risky items to a deeper review.</td><td><span class="pill md">medium</span></td><td><code>factory-review.yml:66</code></td></tr>
+      <tr><td>F9</td><td><b>The learning loop works.</b> Three lessons became spec-writer and developer rules during the run, and no repeat of those defects followed.</td><td><span class="pill lo">positive</span></td><td><code>48fdd3f</code>, <code>b5ea91b</code>, <code>5f7d875</code></td></tr>
+      <tr><td>F10</td><td><b>Cost is not the constraint.</b> $0.30 per item, budget gate unused. The human-side bottleneck is spec writing and the morning check, not tokens.</td><td><span class="pill lo">positive</span></td><td>DeepSeek and Claude consoles</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Lessons learnt</h2>
+  <div class="grid2">
+    <div class="card"><h3>1. Verify the product, not just the code</h3><p>Unit tests prove each piece matches its spec. A walking-skeleton smoke test (open each page, sign in, submit a form) would have caught both morning defects in minutes.</p></div>
+    <div class="card"><h3>2. The spec is the factory's ceiling</h3><p>A cheap model built exactly what it was told. Where specs were silent (styling, wiring, who edits an access column) the result was wrong. Invest in the spec template, not the build model.</p></div>
+    <div class="card"><h3>3. Use a different model family to check</h3><p>DeepSeek builds, Sonnet reviews. The reviewer's independence produced the night's most valuable catch (#36) for $0.09.</p></div>
+    <div class="card"><h3>4. Keep work items small and vertical</h3><p>Items over ~800 added lines needed debugging, narrowing or gate fixes. "Pages" items should be split by page and by action before they reach the queue.</p></div>
+    <div class="card"><h3>5. Feed the queue ahead of the builders</h3><p>Writing specs in waves while builds ran left the factory idle. Specs for the next wave must be approved before the current wave drains.</p></div>
+    <div class="card"><h3>6. Turn every gate fix into a rule</h3><p>The in-run rules (scratch files, access columns, seeds) stopped repeats. Keep doing it, and add the rules to the template so the next app starts with them.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Improvements and status</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Improvement</th><th>Addresses</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Developer leaves no scratch files</td><td>#6</td><td><span class="pill done">done</span> <code>48fdd3f</code></td></tr>
+      <tr><td>Spec rule: access columns a user can edit are guarded</td><td>F3, #36</td><td><span class="pill done">done</span> <code>b5ea91b</code> + platform note</td></tr>
+      <tr><td>Spec rule: seeds modify scenarios counting the same table</td><td>#29</td><td><span class="pill done">done</span> <code>5f7d875</code></td></tr>
+      <tr><td>DeepSeek balance gate and off-peak pricing</td><td>F10</td><td><span class="pill done">done</span> (D19, D20; never tripped)</td></tr>
+      <tr><td>Tooling commits stage files explicitly</td><td>#29 draft swept in</td><td><span class="pill done">done</span> (practice, logged)</td></tr>
+      <tr><td>Deploy wiring: Vercel + Supabase migration workflow</td><td>F1</td><td><span class="pill done">done</span> <code>5f6bb5d</code></td></tr>
+      <tr><td>Base stylesheet and working sign-in for Waypoint</td><td>F1</td><td><span class="pill part">done by hand</span> not in the factory template</td></tr>
+      <tr><td>Smoke / e2e gate: render every page and drive key flows (Playwright) against a preview deploy before merge</td><td>F1</td><td><span class="pill todo">not yet</span></td></tr>
+      <tr><td>Skeleton template ships a base stylesheet, layout and a working auth flow</td><td>F1</td><td><span class="pill todo">not yet</span></td></tr>
+      <tr><td>Spec rules: every form names its handler and result; every page is reachable from navigation</td><td>F1, F2</td><td><span class="pill todo">not yet</span></td></tr>
+      <tr><td>Spec review checklist before approval (access paths, row filters, &gt;1000 rows, wiring)</td><td>F2</td><td><span class="pill todo">not yet</span></td></tr>
+      <tr><td>Risk-tiered review: risky items get the architect and a quality stage</td><td>F8</td><td><span class="pill part">partial</span> in Family Guardian, missing in the Waypoint copy</td></tr>
+      <tr><td>Size gate: split specs with more than ~5 scenarios or 2 pages before build</td><td>F5</td><td><span class="pill todo">not yet</span></td></tr>
+      <tr><td>Scheduler: more web lanes for independent items; keep ≥ 5 approved specs queued</td><td>F4</td><td><span class="pill todo">not yet</span></td></tr>
+      <tr><td>Test-writer rule: assert on rendered text, not raw HTML entities</td><td>F6</td><td><span class="pill todo">not yet</span></td></tr>
+      <tr><td>CI: skip bot <code>pull_request</code> runs on <code>factory/*</code>; stop cancelled runs reading as failures</td><td>F7</td><td><span class="pill todo">not yet</span></td></tr>
+      <tr><td>Allowlist <code>check-migrations.sh</code> and <code>tsc</code> for agents (121 denials)</td><td>cost, turns</td><td><span class="pill todo">not yet</span></td></tr>
+      <tr><td>Trim reviewer context (178k tokens per review)</td><td>cost</td><td><span class="pill todo">not yet</span></td></tr>
+      <tr><td>Back-port the three in-run rules to Family Chores / Family Guardian templates</td><td>F9</td><td><span class="pill todo">not yet verified</span></td></tr>
+    </tbody>
+  </table></div>
+  <h3>Still open on the product (outside the factory)</h3>
+  <p class="muted">Never tested end to end with a real Supabase project and Google OAuth; minimal styling; no e2e tests; inspiration gallery (#138) needs a human fact-check; quiz UX polish from the #155 review.</p>
+</section>
+
+<section>
+  <h2>Score against frontier practice</h2>
+  <div class="score">
+    <div class="big">7.0<small> / 10</small></div>
+    <p>Benchmark: a 10 is a frontier factory (the practice of teams running Codex, Devin, Copilot coding agent or Stripe-style "minions" at scale): agents in parallel sandboxes, every PR deployed to a preview with seeded data, automated browser and visual checks, multi-stage risk-tiered review, and a merged change that works for a user without a morning fix. Waypoint's factory matches or beats that bar on cost, test discipline and the learning loop, and falls well short on product verification and scheduling.</p>
+  </div>
+  <div class="bars">
+    <div class="bar"><span>Cost efficiency</span><div class="track"><div class="fill ok" style="width:95%"></div></div><span class="v">9.5</span></div>
+    <div class="bar"><span>Test-first discipline</span><div class="track"><div class="fill ok" style="width:85%"></div></div><span class="v">8.5</span></div>
+    <div class="bar"><span>Learning loop</span><div class="track"><div class="fill ok" style="width:85%"></div></div><span class="v">8.5</span></div>
+    <div class="bar"><span>Observability</span><div class="track"><div class="fill ok" style="width:80%"></div></div><span class="v">8.0</span></div>
+    <div class="bar"><span>Code quality</span><div class="track"><div class="fill ok" style="width:80%"></div></div><span class="v">8.0</span></div>
+    <div class="bar"><span>Security gates</span><div class="track"><div class="fill" style="width:75%"></div></div><span class="v">7.5</span></div>
+    <div class="bar"><span>Autonomy</span><div class="track"><div class="fill" style="width:70%"></div></div><span class="v">7.0</span></div>
+    <div class="bar"><span>Review depth</span><div class="track"><div class="fill warn" style="width:60%"></div></div><span class="v">6.0</span></div>
+    <div class="bar"><span>Spec quality</span><div class="track"><div class="fill warn" style="width:60%"></div></div><span class="v">6.0</span></div>
+    <div class="bar"><span>Throughput / scheduling</span><div class="track"><div class="fill warn" style="width:50%"></div></div><span class="v">5.0</span></div>
+    <div class="bar"><span>Product verification</span><div class="track"><div class="fill bad" style="width:25%"></div></div><span class="v">2.5</span></div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Dimension</th><th>Why this score</th></tr></thead>
+    <tbody>
+      <tr><td>Cost efficiency</td><td>$0.30 per merged item and ~$1.1 per 1,000 lines of tested code; frontier stacks typically spend 10–50× more per PR.</td></tr>
+      <tr><td>Test-first discipline</td><td>Separate test-writer agent, red-before-green eval, scenario-title coverage eval, tests-not-weakened gate. Missing: hidden acceptance set in this copy.</td></tr>
+      <tr><td>Learning loop</td><td>Lessons became rules within the hour, with platform notes linked to the incident. Not yet fed back into templates automatically.</td></tr>
+      <tr><td>Observability</td><td>Evidence table and per-agent metrics on every PR; build log with real console spend. Dragged down by CI noise.</td></tr>
+      <tr><td>Code quality</td><td>Strict TS, zero escapes, 3% duplication, 0.85 test ratio, RLS everywhere. Coverage excludes the wiring layer.</td></tr>
+      <tr><td>Security gates</td><td>RLS on every table, protected paths, destructive-migration gate, budget gate; review caught a privilege escalation. The spec allowed it in the first place.</td></tr>
+      <tr><td>Autonomy</td><td>79% merged untouched and the night ran unattended, but specs and the merge gate still need the desktop session, and 12 PRs needed Claude fixes.</td></tr>
+      <tr><td>Review depth</td><td>One light combined stage; zero high findings in 73 reviews while two product-breaking gaps went through.</td></tr>
+      <tr><td>Spec quality</td><td>Fast (≈ 1.6 min each) but silent on styling, wiring and some access paths; most gate fixes start here.</td></tr>
+      <tr><td>Throughput / scheduling</td><td>Parallelism ≈ 1 with 2.1 h idle; frontier factories run tens of sandboxes in parallel.</td></tr>
+      <tr><td>Product verification</td><td>No preview deploy, no browser test, no visual check. First human look found the app unusable.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note ok"><b>Path to 8.5+:</b> a preview-deploy smoke gate and a styled, working skeleton (product verification 2.5 → 7), the spec checklist and size gate (spec quality 6 → 8), and parallel web lanes with a pre-filled queue (scheduling 5 → 7.5). None of these needs a more expensive model.</div>
+</section>
+
+<footer class="muted" style="font-size:13.5px">
+  Sources: <code>gh pr list</code>, <code>gh issue list</code>, <code>gh run list</code> on <code>nhanquy-tran/waypoint</code> (pulled 28 Nov 2026 09:40); factory-metrics and factory-review markers in PR comments; <code>npm run check:ci</code> on <code>main</code> at <code>84f4864</code>; <code>docs/BUILD-LOG.md</code>. Sonnet cost is the factory metric ($6.79); the Claude Console showed $6.41 at 08:00 before the last reviews.
+</footer>
+
+</div>
+</body>
+</html>

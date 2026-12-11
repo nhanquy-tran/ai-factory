@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Factory Split Run</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{
+  --bg:#f6f7f9;--surface:#fff;--fg:#1b2230;--muted:#5b6577;--line:#dde2ea;
+  --accent:#2457d6;--accent-soft:#e6edfd;--ok:#16794a;--ok-soft:#e2f4ea;--warn:#a35c00;--warn-soft:#fff1dc;--bad:#b42318;--bad-soft:#fde8e6;
+  --display:"Space Grotesk",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#10141c;--surface:#171d29;--fg:#e5e9f0;--muted:#9aa4b6;--line:#2a3242;
+  --accent:#86a5ff;--accent-soft:#1d2946;--ok:#6fd3a0;--ok-soft:#13301f;--warn:#f0b35c;--warn-soft:#38290f;--bad:#ff8a80;--bad-soft:#3a1714;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10141c;--surface:#171d29;--fg:#e5e9f0;--muted:#9aa4b6;--line:#2a3242;
+  --accent:#86a5ff;--accent-soft:#1d2946;--ok:#6fd3a0;--ok-soft:#13301f;--warn:#f0b35c;--warn-soft:#38290f;--bad:#ff8a80;--bad-soft:#3a1714;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.55}
+.wrap{max-width:980px;margin:0 auto;padding:40px 16px 72px;display:flex;flex-direction:column;gap:40px}
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.2;text-wrap:balance}
+h1{font-size:clamp(28px,4.4vw,38px)}h2{font-size:23px}h3{font-size:17px}
+p{margin:0;max-width:72ch}
+ul,ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+section{display:flex;flex-direction:column;gap:14px}
+a{color:var(--accent)}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.lede{color:var(--muted);font-size:18px}
+.muted{color:var(--muted)}
+code{font-family:var(--mono);font-size:.88em}
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:500;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.pill{display:inline-block;font-family:var(--mono);font-size:11px;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.y{background:var(--ok-soft);color:var(--ok)}.p{background:var(--warn-soft);color:var(--warn)}.no{background:var(--bad-soft);color:var(--bad)}
+.note{background:var(--surface);border-left:3px solid var(--bad);padding:12px 16px;border-radius:0 8px 8px 0;display:flex;flex-direction:column;gap:6px}
+.note.ok{border-left-color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:12px">
+  <div class="eyebrow">Run report · 28 Nov 2026, unattended</div>
+  <h1>The AI factory now lives in its own repository</h1>
+  <p class="lede">What was done while you were away, what is proven, what is waiting for you, and what to do first.</p>
+</header>
+
+<section>
+  <div class="note">
+    <b>Needs you first: GitHub Actions billing.</b>
+    <p>Every Actions job in your private repos (Waypoint, Family Chores) is refused: "recent account payments have failed or your spending limit needs to be increased". Fix it in GitHub → Settings → Billing and plans. Until then the two migration PRs have no CI and no pilot build can run. Public repos (Family Guardian, ai-factory) are not affected.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Where things stand</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Item</th><th>Status</th><th>Link</th></tr></thead>
+    <tbody>
+      <tr><td>Waypoint factory improvements (spec gate, wiring check, scheduler with lanes, risk-tiered review)</td><td><span class="pill y">merged</span> (CI green)</td><td><a href="https://github.com/nhanquy-tran/waypoint/pull/171">waypoint#171</a></td></tr>
+      <tr><td>New public repo with the shared factory, released <code>v1.1.2</code> (moving tag <code>v1</code>)</td><td><span class="pill y">live</span> (CI green)</td><td><a href="https://github.com/nhanquy-tran/ai-factory">nhanquy-tran/ai-factory</a></td></tr>
+      <tr><td>Control pane with project switcher and All projects tab</td><td><span class="pill y">live</span></td><td><a href="https://nhanquy-tran.github.io/ai-factory/">nhanquy-tran.github.io/ai-factory</a></td></tr>
+      <tr><td>Family Guardian extras ported behind switches (full mode, spec writer in Actions, watchdog, evidence, docs, architecture, <code>@claude</code> fixer)</td><td><span class="pill y">released in v1.1.0</span></td><td><a href="https://github.com/nhanquy-tran/ai-factory/blob/main/docs/decisions/README.md">decision 0007</a></td></tr>
+      <tr><td>Family Chores moved to the shared factory (pilot)</td><td><span class="pill p">PR open, CI blocked by billing</span></td><td><a href="https://github.com/nhanquy-tran/family-chores/pull/29">family-chores#29</a></td></tr>
+      <tr><td>Waypoint moved to the shared factory</td><td><span class="pill p">PR open, CI blocked by billing</span></td><td><a href="https://github.com/nhanquy-tran/waypoint/pull/173">waypoint#173</a></td></tr>
+      <tr><td>Family Guardian moved to the shared factory</td><td><span class="pill p">PR open, CI green, yours to merge</span></td><td><a href="https://github.com/nhanquy-tran/family-guardian/pull/207">family-guardian#207</a> (issue #206)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>What is proven, and what is not</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Check</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Factory unit tests (scripts, packs, dashboard)</td><td><span class="pill y">179 pass</span> in ai-factory CI, plus actionlint on every workflow</td></tr>
+      <tr><td>Spec gate and pack CI through <code>checks.yml@v1</code></td><td><span class="pill y">green</span> on the fixture PR and on Family Guardian's real PR</td></tr>
+      <tr><td>Scheduler through <code>@v1</code></td><td><span class="pill y">green</span> as a dry run on the fixture</td></tr>
+      <tr><td>Build plumbing through <code>@v1</code> (config, core clone, prompt files, change lookup, risk tier, labels, failure path)</td><td><span class="pill y">green</span> up to the model call, on v1.0 and again on v1.1</td></tr>
+      <tr><td>Review plumbing (PR checkout, provider choice, verdict status)</td><td><span class="pill y">green</span> on the fixture; a real Claude review ran on family-guardian#207</td></tr>
+      <tr><td>A full build by a real agent through the shared workflows</td><td><span class="pill no">not run</span>: private repos are blocked by billing, and Family Guardian builds would spend the last Claude credit</td></tr>
+      <tr><td>Sync (merge main into conflicting PRs), architect, watchdog, evidence, docs and architecture jobs</td><td><span class="pill no">not run</span> on GitHub; parsed and linted only</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">The fixture lives on the <code>fixture</code>, <code>fixture-build</code> and <code>fixture-review</code> branches of ai-factory (with fixture PR #1 and issue #2). It needs no secrets, so every future release can be proven there for free.</p>
+</section>
+
+<section>
+  <h2>What I found along the way</h2>
+  <ul>
+    <li><b>Family Chores had no stylesheet</b>, the same defect as Waypoint's first morning. The wiring check caught it; the pilot PR adds a base stylesheet.</li>
+    <li><b>The wiring check flagged Family Guardian's <code>ActionForm</code></b>, a wrapper that forwards its props. The check now accepts forwarded props (v1.1.2).</li>
+    <li><b>The migration check always compared with <code>main</code></b>; it now uses the PR's base branch (found by the fixture).</li>
+    <li><b>The Family Guardian config example was never committed</b> because the factory ignored every <code>.factory/</code> folder; fixed (v1.1.1).</li>
+    <li><b>The AI review on family-guardian#207</b> raised one medium finding that was not real (it read the old file); recorded as a gate comment with proof.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Spend</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Item</th><th>Cost</th></tr></thead>
+    <tbody>
+      <tr><td>DeepSeek</td><td>$0 (no build could run)</td></tr>
+      <tr><td>Claude API key</td><td>about $0.12: one AI review on family-guardian#207. Family Guardian reviews owner PRs when they open, and I did not stop it in time.</td></tr>
+      <tr><td>Everything else</td><td>Claude Code on this laptop (porting, dashboard, migrations), as you asked</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">To protect the Claude key: <code>FACTORY_REVIEW_PROVIDER=deepseek</code> is set on Waypoint and Family Chores, and both their configs set <code>models.review.provider: deepseek</code>. Family Guardian still uses Anthropic (see below).</p>
+</section>
+
+<section>
+  <h2>What you need to do</h2>
+  <ol>
+    <li><b>Fix GitHub Actions billing</b> (Settings → Billing and plans). Then re-run CI on <a href="https://github.com/nhanquy-tran/family-chores/pull/29">family-chores#29</a> and <a href="https://github.com/nhanquy-tran/waypoint/pull/173">waypoint#173</a>.</li>
+    <li><b>Prove one real build on Family Chores</b>: after #29 is green and merged, open a small issue with an approved spec and dispatch <code>Factory 3: build</code>. That is the first end-to-end agent run on <code>v1</code>, at about $0.20 of DeepSeek.</li>
+    <li><b>Merge Waypoint #173</b> once its CI is green. Its scheduler then starts approved specs on its own; set <code>FACTORY_SCHEDULER=off</code> if you do not want that yet.</li>
+    <li><b>Decide on Family Guardian #207</b>. Before merging, either top up the Claude key or switch Family Guardian to DeepSeek (add <code>DEEPSEEK_API_KEY</code>, set <code>models.*.provider: deepseek</code>), or set <code>FACTORY_SCHEDULER=off</code>. Its nightly build is on.</li>
+    <li><b>Add a GitHub token to the control pane</b> (fine-grained, read access to the three repos). Without it the private repos show a lock and the shared 60-calls-per-hour limit runs out fast.</li>
+    <li><b>Optional:</b> choose a licence for ai-factory (none yet: all rights reserved).</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Local folders</h2>
+  <ul>
+    <li><code>ai-factory</code> (the factory), <code>ai-factory-main</code> (a worktree on <code>main</code>), <code>ai-factory-fixture</code> (the fixture branches).</li>
+    <li><code>waypoint.worktrees\factory-8</code> (Waypoint PR branch) and <code>family-guardian.worktrees\factory-split</code> (Family Guardian PR branch). Your main Waypoint folder still holds the other session's uncommitted UI fixes; I did not touch it.</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>
