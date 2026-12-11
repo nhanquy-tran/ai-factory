@@ -15,3 +15,4 @@ One-off HTML reports from factory runs and reviews. Open them in a browser.
 | [crm-market-ai-native-opportunity-2026-12-09](crm-market-ai-native-opportunity-2026-12-09.html) | CRM market and the AI-native opening |
 | [crm-margince-dayai-twenty-comparison-2026-12-09](crm-margince-dayai-twenty-comparison-2026-12-09.html) | Comparison of three CRM products |
 | [crm-factory-build-roadmap-2026-12-09](crm-factory-build-roadmap-2026-12-09.html) | Roadmap for building the CRM with the factory |
+| [wynxx-vs-ai-factory-2026-12-11](wynxx-vs-ai-factory-2026-12-11.html) | GFT Wynxx compared with the factory: product, commercial model, governance, lessons |
