@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GFT Wynxx vs the AI factory</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #1b2230; --muted: #5b6577; --line: #dde2ea;
+  --accent: #2457d6; --accent-soft: #e6edfd;
+  --ok: #1d7a4a; --ok-soft: #e3f4ea; --warn: #9a6200; --warn-soft: #fbf0d9; --bad: #b3261e; --bad-soft: #fbe5e3;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #11151c; --surface: #181d26; --fg: #e5e9f0; --muted: #9aa4b5; --line: #2a3140; --accent: #7ea2ff; --accent-soft: #1e2a47;
+  --ok: #6fd39b; --ok-soft: #173326; --warn: #f2c063; --warn-soft: #3a2e14; --bad: #ff8a80; --bad-soft: #3c1d1b; color-scheme: dark } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 var(--body); }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 40px 18px 72px; display: grid; gap: 40px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.2; margin: 0 0 12px; }
+h1 { font-size: 34px; }
+h2 { font-size: 24px; padding-top: 8px; border-top: 1px solid var(--line); }
+h3 { font-size: 17px; margin-top: 18px; }
+p { margin: 0 0 10px; }
+.eyebrow { font: 600 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+.lede { font-size: 17px; color: var(--muted); max-width: 820px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.kpi b { display: block; font: 700 26px/1.1 var(--display); }
+.kpi span { color: var(--muted); font-size: 13px; }
+table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { background: var(--accent-soft); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+code { font: 13px var(--mono); background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+.tag { display: inline-block; font: 600 11px/1 var(--mono); padding: 4px 7px; border-radius: 99px; white-space: nowrap; }
+.ok { background: var(--ok-soft); color: var(--ok); }
+.warn { background: var(--warn-soft); color: var(--warn); }
+.bad { background: var(--bad-soft); color: var(--bad); }
+.note { border-left: 4px solid var(--warn); background: var(--warn-soft); padding: 12px 16px; border-radius: 6px; }
+.stack { display: grid; gap: 6px; }
+.layer { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--surface); }
+.layer small { color: var(--muted); display: block; }
+ol li, ul li { margin-bottom: 6px; }
+.two { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.muted { color: var(--muted); }
+.src { font-size: 13px; color: var(--muted); }
+.src li { margin-bottom: 3px; word-break: break-all; }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main class="wrap">
+
+<header>
+  <div class="eyebrow">Competitive deep dive · 11 Dec 2026</div>
+  <h1>GFT Wynxx vs the AI factory</h1>
+  <p class="lede">What GFT's Wynxx is, how it is sold and installed at clients, how it compares with this factory on delivery, governance and traceability, and what the factory should borrow from it.</p>
+</header>
+
+<section class="note">
+  <b>Read this first.</b> No independent review, analyst evaluation or public documentation of Wynxx exists. Everything about Wynxx here comes from GFT's own pages, its AWS Marketplace listing, press releases and the May 2026 investor presentation, so <b>every Wynxx figure is vendor-reported</b>. Pricing, certifications, the internal architecture and API documentation are not public. The factory's figures come from its own measured runs (<a href="ai-factory-portfolio-review-2026-12-03.html">portfolio review</a>).
+</section>
+
+<section>
+  <h2>The overall picture</h2>
+  <div class="grid">
+    <div class="card kpi"><b>Different products</b><span>Wynxx is an enterprise AI layer sold together with GFT's services. The factory is a delivery engine that takes an issue to a merged, tested PR.</span></div>
+    <div class="card kpi"><b>Breadth vs depth</b><span>Wynxx covers the whole lifecycle with point agents, plus legacy modernisation and agents for business processes. The factory goes deep on one path, spec to tests to code to merge, enforced by scripts.</span></div>
+    <div class="card kpi"><b>Claimed vs proven</b><span>Wynxx claims audit trails and human approval that scales with risk, but no public detail shows them. In the factory, every gate is a script with a test, and every PR carries its evidence.</span></div>
+    <div class="card kpi"><b>Where Wynxx leads</b><span>Packaging for clients: installs in the client's cloud or on premises, enterprise identity, cost tracking (FinOps), an agent marketplace, legacy code, Jira and Azure DevOps, procurement through cloud marketplaces.</span></div>
+  </div>
+  <p style="margin-top:14px">In one sentence: <b>Wynxx is a layer that governs and accelerates GFT's delivery. The AI factory is the autonomous delivery line that such a layer would govern.</b> The factory already does what Wynxx only claims: deterministic gates, test-first, proof-backed review, per-PR evidence, traceability from requirement to test. It lacks the enterprise shell around those: identity and access, policy, cost tracking, an audit export, client installation, legacy entry points and a commercial package.</p>
+</section>
+
+<section>
+  <h2>1. What Wynxx is</h2>
+  <h3>History</h3>
+  <table>
+    <tr><th>When</th><th>Step</th></tr>
+    <tr><td>Jun 2023</td><td>GFT starts a strategic GenAI initiative and develops the "GFT AI Impact" product.</td></tr>
+    <tr><td>Sep 2023</td><td>GFT AI.DA Marketplace launched, an internal catalogue of AI assets.</td></tr>
+    <tr><td>2024</td><td>AI Impact used in GFT's own delivery and its first client deployments: seven tools for story creation, effort estimation, code review, vulnerability detection, code correction, documentation and testing.</td></tr>
+    <tr><td>Jun 2025</td><td>Rebranded <b>Wynxx</b>, rebuilt on agentic AI.</td></tr>
+    <tr><td>Jul 2025</td><td>Bradesco Seguros becomes the public reference: 40 % productivity across 20 squads, about 180 people.</td></tr>
+    <tr><td>Oct 2025</td><td>AI Modernization offering powered by Wynxx.</td></tr>
+    <tr><td>Jan 2026</td><td>Platform expanded: Agentic Studio, Marketplace, Business Processes, Data Intelligence.</td></tr>
+    <tr><td>Q1 2026</td><td>105 clients in 11 countries, more than €104m of "influenced contract value" (+48 % in the quarter).</td></tr>
+    <tr><td>May 2026</td><td>AI-powered legacy modernisation launched: Transformer Edition for COBOL and PL/I.</td></tr>
+  </table>
+
+  <h3>Architecture as GFT draws it</h3>
+  <div class="stack">
+    <div class="layer"><b>Use cases (Business Processes, Data Intelligence)</b><small>Credit risk, compliance, payment and customer screening, transaction monitoring, HR, RFP solver, financial advisor and others, built in Agentic Studio and shared through the Marketplace.</small></div>
+    <div class="layer"><b>Software engineering: Developer Edition</b><small>Story Creator, Story Estimator, Code Reviewer, Code Fixer, Code Tester, Functional Tester, Code Documenter, Code Dialoger (code chat), Architect AI, Feature Benchmark, GitHub Copilot integration.</small></div>
+    <div class="layer"><b>Software engineering: Modernization Edition</b><small>Legacy Transformer (extract, specify, generate, validate functional parity), Legacy Uplift (recipes for .NET, Java, AWS SDK, Oracle to PostgreSQL), CodeShifter (changes repeated across a portfolio), Excel Modernizer, Batch2Cloud (coming).</small></div>
+    <div class="layer"><b>Innovate: Agentic Studio, Agent Builder, Marketplace</b><small>Build an agent from data, tools, MCP servers and worker agents; send it for governance review; publish it with its owner, security and governance information; reuse and observe it.</small></div>
+    <div class="layer"><b>Wynxx Foundation</b><small>MCP servers · governance (shared policy, access, audit) · orchestration · FinOps (usage, cost, value).</small></div>
+    <div class="layer"><b>Models, any provider</b><small>Mainly Anthropic Claude, OpenAI GPT and Google Gemini; also open-source, proprietary and private or on-premises models, through Azure OpenAI, AWS Bedrock and Vertex.</small></div>
+  </div>
+  <p style="margin-top:10px">Positioning: an orchestration and governance layer <i>above</i> coding tools. GFT's FAQ says Wynxx works with Copilot, Cursor and Claude Code rather than replacing them, and connects them through MCP. Integrations named: GitHub, Azure DevOps, GitLab, Jira, SonarQube and SonarCloud, Fortify, AWS, Azure, Google Cloud.</p>
+</section>
+
+<section>
+  <h2>2. How it is sold and installed at clients</h2>
+  <div class="two">
+    <div class="card">
+      <h3>Commercial model</h3>
+      <ul>
+        <li><b>Sold with services, not as stand-alone SaaS.</b> The AWS Marketplace listing is a <i>professional services</i> offer with custom pricing through a private offer, and is not deployed on AWS. The Azure listing describes Azure OpenAI on AKS with "flexible licensing" and onboarding support.</li>
+        <li><b>The KPI is "influenced contract value"</b>, not licence revenue: more than €70m by the end of 2025 and more than €104m by Q1 2026. Revenue from Wynxx is not reported separately; it sits inside the "AI &amp; Data Services" line.</li>
+        <li><b>The strategy is to replace headcount-based services</b> with "AI-native engineering services combined with assets, IP and Wynxx" (2029 target: €1.5bn revenue). The platform raises the margin of fixed-price and outcome-based work.</li>
+        <li><b>Client Zero:</b> GFT uses Wynxx in its own delivery, with 10,000+ engineers trained, and offers centres of excellence for Claude Code and Copilot.</li>
+        <li>Wynxx Advisory sells AI portfolio and adoption consulting on top.</li>
+        <li>No list price, trial or seat price is public. The only per-unit figure: about $0.50 per API call in one modernisation case.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Deployment into the client's environment</h3>
+      <ul>
+        <li>Three options (FAQ): <b>managed cloud</b>, <b>in the client's own cloud</b>, or <b>isolated on premises</b>.</li>
+        <li>On Azure: containers on AKS in the client's tenant, using the client's Azure OpenAI and GitHub Copilot.</li>
+        <li>Models run through the client's approved endpoints (Azure OpenAI, Bedrock, Vertex, private models), which addresses data sovereignty.</li>
+        <li>Uses the client's existing identity controls in isolated environments.</li>
+        <li>Rollout pattern: a pilot on one use case in about 3 months (e.g. 81 % documentation automated and 75 % unit-test coverage at one bank), then expansion (one bank went to 10 more applications).</li>
+        <li>GFT does the enablement, onboarding and integration as part of the services engagement.</li>
+      </ul>
+    </div>
+  </div>
+  <h3>Results GFT claims (vendor-reported, method and baseline not given)</h3>
+  <table>
+    <tr><th>Claim</th><th>Source</th></tr>
+    <tr><td>40 % productivity gain, 20 squads, about 180 people; 80 % faster code correction</td><td>Bradesco Seguros (the only named client)</td></tr>
+    <tr><td>Documentation cut from 160 h to 8 h, "500 % ROI"; accuracy 82 %, completeness 71 % (below the 80 % target)</td><td>Unnamed Tier 1 bank, modernisation</td></tr>
+    <tr><td>Story creation 30 min to 2 min, code review 3 h to 0.3 h, fixes 45 h to 4 h, test execution 5 days to 2 h</td><td>"Client engagements", wynxx.ai</td></tr>
+    <tr><td>25–60 % lower operating cost, 25–30 % faster time to market</td><td>Transformer Edition page</td></tr>
+  </table>
+  <p class="muted" style="margin-top:8px">The only quality figures GFT publishes (82 % accuracy, 71 % completeness) are honest and show that human review is still needed. No figures exist for defect rates, rework or first-pass yield.</p>
+</section>
+
+<section>
+  <h2>3. Functionality compared</h2>
+  <table>
+    <tr><th>Area</th><th>Wynxx</th><th>AI factory</th><th>Edge</th></tr>
+    <tr><td>Requirements</td><td>Story Creator and Story Estimator draft and size stories</td><td>The issue is written by a person; the spec writer turns it into an OpenSpec change with scenarios; risk tier; architect review</td><td><span class="tag warn">split</span> Wynxx earlier in the lifecycle, the factory more rigorous</td></tr>
+    <tr><td>End-to-end build</td><td>Point agents help people at each step; no autonomous issue-to-merge pipeline is described</td><td>Test writer, developer, debugger, verifier; scheduler with lanes; build to a PR with evidence; auto-land when an app opts in</td><td><span class="tag ok">factory</span></td></tr>
+    <tr><td>Testing</td><td>Code Tester, Functional Tester, unit test support (75 % coverage in a pilot)</td><td>Tests before code by a separate agent; red check, coverage per scenario, tests-not-weakened, hidden acceptance tests, product check, AI eval gate</td><td><span class="tag ok">factory</span></td></tr>
+    <tr><td>Code review</td><td>Code Reviewer, plus Sonar and Fortify</td><td>Review by a second model family, proof rule, two stages for risky work, architect, CodeQL, gitleaks, OSV</td><td><span class="tag ok">factory</span> on rigour; Wynxx on enterprise scanner integration</td></tr>
+    <tr><td>Documentation of existing code</td><td>Code Documenter, Code Dialoger (chat over code), architecture diagrams</td><td>Docs job applies "Docs to update" notes; no reverse documentation of existing code</td><td><span class="tag bad">Wynxx</span></td></tr>
+    <tr><td>Legacy and brownfield</td><td>Transformer (COBOL, PL/I), Uplift recipes, CodeShifter at portfolio scale, a functional-parity check</td><td>Greenfield and young apps; no path from code to spec</td><td><span class="tag bad">Wynxx</span></td></tr>
+    <tr><td>Reusable agents</td><td>Agentic Studio, Agent Builder, a Marketplace with owner and governance details</td><td>Versioned role prompts, stack packs, overlays, skills</td><td><span class="tag warn">Wynxx</span> on catalogue and reuse</td></tr>
+    <tr><td>Tools it works with</td><td>Above Copilot, Claude Code, Cursor, Codex, Devin and others through MCP</td><td>Claude Code and DeepSeek in Actions; local builds by any Claude session, held to the same gates</td><td><span class="tag warn">Wynxx</span> on breadth</td></tr>
+    <tr><td>Work tracking and code hosting</td><td>Jira, Azure DevOps, GitHub, GitLab</td><td>GitHub only (issues, Actions, labels)</td><td><span class="tag bad">Wynxx</span></td></tr>
+    <tr><td>Non-software agents</td><td>Credit risk, AML screening, HR and more</td><td>Out of scope</td><td><span class="tag muted">n/a</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>4. Governance, security and traceability compared</h2>
+  <table>
+    <tr><th>Control</th><th>Wynxx (as claimed)</th><th>AI factory (as built)</th></tr>
+    <tr><td>Human oversight</td><td>"Human approval and oversight scale with risk"; agents within boundaries; autonomy raised step by step. No mechanism published.</td><td>A person or delegated gate merges; the risk tier sends risky specs to the architect and two review stages; owner-only labels (<code>migration-approved</code>, <code>review-overruled</code>, <code>evals-approved</code>); <code>auto_land</code> per app; escalation limits.</td></tr>
+    <tr><td>Policy</td><td>"Shared policy, access, audit and cost governance" across tools</td><td>Policy as versioned config and scripts: protected paths, allowlists, base-branch config, destructive SQL, module boundaries, row-level security (RLS), privacy and navigation gates</td></tr>
+    <tr><td>Identity and access</td><td>Uses the client's identity controls; enterprise access governance</td><td>GitHub permissions plus owner checks; agents never hold the token; no role model beyond owner and collaborator</td></tr>
+    <tr><td>Audit trail</td><td>"Transparent decision logs", audit trails, model transparency</td><td>Everything in GitHub: evidence table, metrics comments, <code>Gate (Claude):</code> decisions with "Verified by me", review markers; no exportable audit bundle</td></tr>
+    <tr><td>Traceability</td><td>Documentation "validated, version-controlled and traceable"</td><td>Issue → spec PR → change → factory PR → archived spec; requirement IDs in tests (<code>trace-check</code>); scenario titles in tests; stale-MODIFIED check</td></tr>
+    <tr><td>Quality evidence</td><td>Productivity percentages</td><td>Red and green, coverage, first-pass rate per model, retries, rework and wait time per step on the control pane</td></tr>
+    <tr><td>Cost governance</td><td>AI FinOps: usage, cost and value; token budgets</td><td>Metrics per agent step, paid and laptop cost, balance gate; no budget per team or project, no value metric</td></tr>
+    <tr><td>Model governance</td><td>Any model; the client's approved endpoints</td><td>Build and review models per app; a second family reviews; model chosen by risk tier</td></tr>
+    <tr><td>Data residency</td><td>Client cloud, on premises, isolated</td><td>Runs in the app's GitHub; models through public APIs (DeepSeek, Anthropic) or a subscription; no client-tenant model endpoints</td></tr>
+    <tr><td>Regulatory mapping</td><td>None named (no ISO 42001, SOC 2, EU AI Act or DORA)</td><td>None named</td></tr>
+    <tr><td>Self-correction</td><td>"Expert feedback" and prompt refinement</td><td>Debugger, watchdog, sync, <code>@claude</code> fixer, learn loop in which every lesson becomes a tested rule</td></tr>
+  </table>
+  <p style="margin-top:10px"><b>Reading:</b> on <i>how strong</i> the governance is, the factory is ahead and can prove it. On <i>how it is presented and packaged</i>, Wynxx is ahead: a named Foundation layer, FinOps, a marketplace with ownership details, enterprise identity and deployment choices. Buyers in regulated industries buy what is presented and packaged before they check its depth.</p>
+</section>
+
+<section>
+  <h2>5. What to borrow: suggestions for the factory</h2>
+  <table>
+    <tr><th>#</th><th>Suggestion</th><th>Why (from Wynxx)</th><th>Where in the factory</th><th>Effort</th></tr>
+    <tr><td>1</td><td><b>Audit bundle and control map.</b> One command exports a release's evidence (issues, specs, gate results, reviews, gate decisions, models, cost) and maps each gate to a control in the EU AI Act, ISO/IEC 42001, NIST AI RMF and DORA ICT change management.</td><td>Wynxx sells "audit-ready compliance" with nothing behind it; the factory has the evidence but no export.</td><td>core: <code>ai-factory audit</code>, <code>docs/kb/governance.md</code></td><td><span class="tag ok">S–M</span></td></tr>
+    <tr><td>2</td><td><b>Explicit autonomy levels.</b> A policy table: per risk tier and capability, who approves the spec, who merges, whether auto-land is allowed, and which model builds. Today this is spread across <code>auto_land</code>, <code>land.specs</code>, the risk tier and owner labels.</td><td>"Human approval scales with risk", with autonomy raised step by step, is Wynxx's clearest governance message.</td><td>core: <code>autonomy:</code> in config, read by the router, land and the scheduler; shown on the control pane</td><td><span class="tag ok">M</span></td></tr>
+    <tr><td>3</td><td><b>FinOps with value.</b> Budgets per app, issue and month, with alerts and a hold; cost per merged requirement; time saved against a stated baseline per task type.</td><td>FinOps is part of Wynxx's Foundation, and clients buy on before-and-after task times.</td><td>core: extend <code>budget-check.mjs</code> and the Cost tab; a client-facing value report</td><td><span class="tag ok">M</span></td></tr>
+    <tr><td>4</td><td><b>Brownfield entry: specs from code.</b> An agent reads an existing module and writes OpenSpec specs plus characterisation tests that pin today's behaviour; a gate checks old and new behaviour match. Then the normal factory takes over.</td><td>Legacy Transformer and Documenter are Wynxx's biggest earners; the factory has no way in for existing code.</td><td>core: a <code>spec-from-code</code> role and a parity gate; a pack per legacy stack later</td><td><span class="tag warn">L</span></td></tr>
+    <tr><td>5</td><td><b>Work in any coding agent, gated by the factory.</b> Position local gates as "bring your own builder": Copilot, Cursor and Codex work counts when it passes <code>ai-factory gates</code>. Add an MCP server that exposes the gates, specs and evidence to any agent.</td><td>Wynxx governs other tools rather than competing with them.</td><td>core: MCP server over <code>gates</code>, <code>spec-lint</code> and evidence</td><td><span class="tag warn">M</span></td></tr>
+    <tr><td>6</td><td><b>Client packaging.</b> An "enterprise edition" profile: private mirror of the core in the client's org, self-hosted runners, model endpoints in the client's tenant (Claude on Bedrock or Vertex, Azure OpenAI), GitHub Enterprise Server and Azure DevOps adapters, and <code>doctor</code> checks for residency.</td><td>Managed, client cloud or on premises is the deployment answer every regulated buyer asks for first.</td><td>core: provider settings, <code>init --enterprise</code>, a deployment guide</td><td><span class="tag warn">M–L</span></td></tr>
+    <tr><td>7</td><td><b>Upstream helpers.</b> A story writer that turns a business brief into factory-ready issues (one outcome, acceptance criteria, <code>Depends on</code>), with a size estimate from past runs; Jira and Azure DevOps sync.</td><td>Story Creator and Estimator are Wynxx's most-cited time savers, and specs are the factory's real bottleneck.</td><td>core: <code>story-writer</code> role; an estimator from metrics history</td><td><span class="tag ok">S–M</span></td></tr>
+    <tr><td>8</td><td><b>Pack and agent catalogue.</b> Each pack and role lists its owner, version, evals it passed, apps using it and first-pass rate.</td><td>The Wynxx Marketplace sells reuse with governance information attached.</td><td>dashboard: a Catalogue tab built from <code>packs/</code>, <code>agents/</code> and metrics</td><td><span class="tag ok">S</span></td></tr>
+    <tr><td>9</td><td><b>Client Zero reference runs.</b> Publish the five app runs as case studies with method and baseline, stating what was measured.</td><td>Wynxx sells on references with no method; measured references beat that.</td><td><code>docs/kb/projects.md</code> → one-page case studies</td><td><span class="tag ok">S</span></td></tr>
+  </table>
+  <h3>Do not copy</h3>
+  <ul>
+    <li>Productivity percentages with no baseline. Keep the factory's measured first-pass, rework and wait-time numbers.</li>
+    <li>Point assistants that help a person without a gate. The factory's value is that no step is trusted without a check.</li>
+    <li>Agents for non-software business processes. They are outside the factory's purpose, and a different product.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>6. Commercial lessons if the factory is offered to clients</h2>
+  <ol>
+    <li><b>Sell it with delivery, measure "influenced" value.</b> Wynxx earns through GFT's services and higher-margin fixed-price work, not licences. The factory fits the same way: an accelerator inside fixed-price or outcome-based delivery, measured by cost and lead time per item.</li>
+    <li><b>Pilot, then expand.</b> One use case in about 3 months with agreed metrics, then more applications. The factory's equivalent: one feature set built under gates with the evidence handed over.</li>
+    <li><b>Procurement routes matter.</b> Private offers on the AWS and Azure marketplaces let clients spend committed cloud budget. Consider this once there is an enterprise edition.</li>
+    <li><b>Installed in the client's environment by default.</b> Everything runs in the client's org, runners and model tenant; nothing leaves. This answers residency before it is asked.</li>
+    <li><b>Train people, not only agents.</b> GFT trained 10,000+ engineers. The human gate and spec writing are the bottleneck, so a "spec writer and gatekeeper" training belongs in any offer.</li>
+    <li><b>Licence.</b> The factory repository is public with no licence granted. A client offer needs a decision on a source-available or commercial licence first, as an owner decision and an ADR.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Open questions for a conversation with GFT</h2>
+  <ul>
+    <li>Is there an autonomous issue-to-PR pipeline, or only assistants with a person in the loop at each step?</li>
+    <li>What exactly is in the audit log: prompts, outputs, model versions, approvals? Can it be exported?</li>
+    <li>How does "oversight scales with risk" decide risk, and who can change the policy?</li>
+    <li>Which certifications hold for the managed cloud (ISO 27001, SOC 2, ISO 42001)?</li>
+    <li>Licence model outside a services engagement: per seat, per token, per application?</li>
+    <li>Measured defect and rework rates for generated code and tests.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Sources</h2>
+  <p class="muted">All Wynxx sources are GFT or vendor material. Read 10–11 Dec 2026. The Microsoft Marketplace page and the earnings-call transcripts could not be fetched (403/404); their content here comes from search summaries only.</p>
+  <ul class="src">
+    <li><a href="https://wynxx.ai/en">wynxx.ai/en</a>, <a href="https://wynxx.ai/en/enterprise-ai-ecosystem">enterprise-ai-ecosystem (FAQ)</a>, <a href="https://wynxx.ai/en/software-engineering">software-engineering</a>, <a href="https://wynxx.ai/en/govern-at-the-core">govern-at-the-core</a>, <a href="https://wynxx.ai/en/modernize-at-scale">modernize-at-scale</a>, <a href="https://wynxx.ai/en/innovate-on-the-edge">innovate-on-the-edge</a>, <a href="https://wynxx.ai/en/about-us">about-us</a>, <a href="https://wynxx.ai/en/insights/responsible-ai">responsible-ai</a></li>
+    <li>Case studies: <a href="https://wynxx.ai/en/insights/40-percent-productivity-gain-how-bradesco-seguros-accelerated-software-delivery-with-wynxx">Bradesco Seguros</a>, <a href="https://wynxx.ai/en/insights/minutes-not-months-legacy-modernization-in-financial-services">Tier 1 bank modernisation</a>, <a href="https://wynxx.ai/en/insights/faster-smarter-software-for-banking">banking PoC</a>, <a href="https://wynxx.ai/en/insights/better-documentation-faster">documentation</a></li>
+    <li><a href="https://www.gft.com/us/en/solutions/wynxx">gft.com Wynxx</a>, <a href="https://www.gft.com/uk/en/solutions/wynxx-transformer-edition">Transformer Edition</a>, <a href="https://www.gft.com/us/en/about-us/newsroom/press-and-news/2024/press-releases/gft-ai-impact-1-0-ai-speeds-up-software-development-us">AI Impact launch (Aug 2024)</a>, <a href="https://www.gft.com/us/en/about-us/newsroom/press-and-news/2026/press-releases/gft-launches-ai-powered-approach-to-legacy-modernization">legacy modernisation launch (May 2026)</a>, <a href="https://www.gft.com/int/en/about-us/newsroom/press-and-news/2026/financial-news/gfts-ai-centric-strategy-delivers">FY2025 results (Mar 2026)</a></li>
+    <li><a href="https://www.gft.com/dam/jcr:c1bb6fcc-ee4c-4436-b5b5-ee2767d7155c/gft-investor-presentation-may-2026.pdf">GFT investor presentation, May 2026</a> (timeline, architecture slide, Q1 2026 Wynxx figures, strategy)</li>
+    <li><a href="https://aws.amazon.com/marketplace/pp/prodview-mj2bhp3lvtrag">AWS Marketplace listing</a>, <a href="https://marketplace.microsoft.com/en-us/product/gfttechnologiesse1581930536091.gft-wynxx">Microsoft Marketplace listing</a> (via search only)</li>
+    <li><a href="https://www.globalprojectleader.co.uk/2025/08/gft-unveils-ai-powered-wynxx-to-drastically-accelerate-digital-transformation-for-financial-institutions/">Global Project Leader, Aug 2025</a>, <a href="https://asiatechjournal.com/gft-operates-as-a-strategic-partner-in-complex-projects/">Asia Tech Journal</a>, <a href="https://stockanalysis.com/quote/etr/GFT/transcripts/553894-q2-2026/">Q2 2026 call</a> and <a href="https://stockanalysis.com/quote/etr/GFT/transcripts/673358-q3-2026/">Q3 2026 call</a> (search summaries)</li>
+    <li>Factory side: <a href="../kb/README.md">docs/kb</a>, <a href="../decisions/README.md">decisions</a>, <a href="../learnings.md">learnings</a>, <a href="ai-factory-portfolio-review-2026-12-03.html">portfolio review</a></li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>
