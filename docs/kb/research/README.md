@@ -8,6 +8,7 @@ Digests propose; they do not change the factory. An idea moves into the core, a 
 
 | Week | Digest | Headline |
 |---|---|---|
+| week ending 2026-12-14 | [2026-12-14.md](2026-12-14.md) | Gates measured failing open; test our own gate failure paths, keep agent-config PRs from auto-landing |
 | week ending 2026-12-10 | [2026-12-10.md](2026-12-10.md) | Quiet on standards; restore more base-branch files for checkers, count reworked passes as failures |
 
 ## Ideas being followed up
